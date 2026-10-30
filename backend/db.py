@@ -38,6 +38,7 @@ class Photo(SQLModel, table=True):
     file_time: Optional[NaiveDatetime] = None
     face_count: int = 0
     warning: str = ""
+    live: bool = False                  # taken at the capture desk (webcam / phone upload)
     processed_at: NaiveDatetime = Field(default_factory=datetime.now)
 
 
@@ -52,7 +53,8 @@ class Match(SQLModel, table=True):
     second_score: float = 0.0
     candidates: str = "[]"              # JSON list of {cadet_id, score} for the review screen
     other_school: bool = False
-    status: str = Field(default="review", index=True)   # auto / review / confirmed / rejected / unknown
+    # auto / suggested (live, awaiting click) / review / unknown / confirmed / rejected / flagged
+    status: str = Field(default="review", index=True)
     reviewed_by: str = ""
 
 
@@ -83,6 +85,15 @@ class Attendance(SQLModel, table=True):
 
 def init_db():
     SQLModel.metadata.create_all(engine)
+    # Add columns introduced after a camp database was first created.
+    with engine.begin() as conn:
+        for table in SQLModel.metadata.sorted_tables:
+            have = {r[1] for r in conn.exec_driver_sql(f"PRAGMA table_info({table.name})")}
+            for col in table.columns:
+                if col.name not in have:
+                    ddl = col.type.compile(engine.dialect)
+                    default = " DEFAULT 0" if ddl in ("BOOLEAN", "INTEGER", "FLOAT") else ""
+                    conn.exec_driver_sql(f"ALTER TABLE {table.name} ADD COLUMN {col.name} {ddl}{default}")
 
 
 def get_session() -> Session:

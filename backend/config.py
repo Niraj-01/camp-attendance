@@ -9,11 +9,12 @@ BATCH_DIR = DATA / "batches"          # phone photo folders, one per school/batc
 OUTPUT_DIR = DATA / "outputs"
 PHOTO_DIR = DATA / "photos"           # extracted PDF photos
 CROP_DIR = DATA / "crops"             # face crops shown on the review screen
+CAPTURE_DIR = DATA / "captures"       # photos taken at the capture desk, one folder per day
 CERT_DIR = OUTPUT_DIR / "certificates"
 DB_PATH = DATA / "camp.db"
 CERT_TEMPLATE = ROOT / "backend" / "templates" / "certificate_blank.pdf"
 
-for d in (MASTER_DIR, BATCH_DIR, OUTPUT_DIR, PHOTO_DIR, CROP_DIR, CERT_DIR):
+for d in (MASTER_DIR, BATCH_DIR, OUTPUT_DIR, PHOTO_DIR, CROP_DIR, CAPTURE_DIR, CERT_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 # Matching (cosine similarity on buffalo_l embeddings). Tune on real data.

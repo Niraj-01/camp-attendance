@@ -34,6 +34,8 @@ def exif_time(path: Path) -> datetime | None:
 def photo_time(p: Photo) -> tuple[datetime, str]:
     if p.exif_time:
         return p.exif_time, "exif"
+    if p.live:
+        return p.file_time or p.processed_at, "live"     # captured at the desk just now
     return p.file_time or p.processed_at, "file"
 
 
@@ -76,30 +78,44 @@ def ingest_photo(s: Session, gallery: Gallery, path: Path, batch_type: str, scho
         return {"file": path.name, "faces": 0, "warning": photo.warning}
 
     img = faces.shrink(img)
+    matches = analyze(s, gallery, img, photo, auto_apply=True)
+    summary = {"file": path.name, "faces": len(matches), "auto": 0, "review": 0, "unknown": 0,
+               "warning": photo.warning}
+    for m in matches:
+        summary[m.status] += 1
+    return summary
+
+
+def analyze(s: Session, gallery: Gallery, img, photo: Photo, auto_apply: bool) -> list[Match]:
+    """Detect and match every face in `img`. With auto_apply=False (live desk), confident
+    matches are stored as "suggested" and only recorded when the operator confirms."""
     found = faces.detect(img)
     photo.face_count = len(found)
     s.add(photo)
     s.commit()
 
     taken: set[int] = set()     # one cadet can't appear twice in the same photo
-    summary = {"file": path.name, "faces": len(found), "auto": 0, "review": 0, "unknown": 0,
-               "warning": photo.warning}
+    matches = []
     for i, f in enumerate(found):
-        r = match(gallery, f.embedding, school, exclude=taken)
+        r = match(gallery, f.embedding, photo.school, exclude=taken)
         crop_path = CROP_DIR / f"{photo.id}_{i}.jpg"
         faces.save_jpg(faces.crop(img, f.bbox), crop_path)
+        status = r.status if auto_apply or r.status != "auto" else "suggested"
         m = Match(photo_id=photo.id, face_index=i, crop_path=str(crop_path),
                   embedding=to_blob(f.embedding), cadet_id=r.cadet_id,
                   score=round(r.score, 4), second_score=round(r.second_score, 4),
                   candidates=json.dumps(r.candidates), other_school=r.other_school,
-                  status=r.status)
+                  status=status)
         s.add(m)
         if r.status == "auto":
             taken.add(r.cadet_id)
-            apply_match(s, m, photo)
-        summary[r.status] += 1
+            if auto_apply:
+                apply_match(s, m, photo)
+        matches.append(m)
     s.commit()
-    return summary
+    for m in matches:
+        s.refresh(m)
+    return matches
 
 
 def ingest_folder(folder: Path, batch_type: str, school: str = "") -> dict:

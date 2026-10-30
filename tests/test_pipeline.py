@@ -79,6 +79,8 @@ def test_pipeline():
         assert c.father_name.startswith("FATHER"), c.father_name
         assert c.face_embedding and c.embedding_quality > 0
 
+    _capture_desk(group, enrolled[0], found[-1])
+
     # Arrival: one group photo (upscaled like a phone shot) for school 0, plus a WhatsApp file.
     arr = BATCH_DIR / "arrival_school0"
     arr.mkdir()
@@ -122,6 +124,46 @@ def test_pipeline():
         att = s.exec(select(Attendance).where(Attendance.signed_at != None)).first()  # noqa: E711
         assert att and pymupdf.open(att.certificate_path).get_sigflags() > 0
     print("output in", TMP)
+
+
+def _capture_desk(group, cadet_face, stranger_face):
+    """Webcam/phone flow: capture -> suggestion -> operator confirms -> time + Excel."""
+    from fastapi.testclient import TestClient
+    from openpyxl import load_workbook
+    from backend.app import app
+    from backend.config import OUTPUT_DIR
+
+    client = TestClient(app)
+    shot = lambda f: cv2.imencode(".jpg", cv2.resize(faces.crop(group, f.bbox, pad=1.0), None, fx=3, fy=3))[1].tobytes()
+
+    r = client.post("/api/capture", files={"image": ("cam.jpg", shot(cadet_face), "image/jpeg")},
+                    data={"batch_type": "arrival", "school": SCHOOLS[0]}).json()
+    assert len(r["faces"]) == 1, r
+    face = r["faces"][0]
+    assert face["status"] == "suggested", face
+    top = face["candidates"][0]
+    assert top["regimental_no"].endswith("0000") and top["checked_in"] is None
+    with get_session() as s:      # nothing recorded until the operator clicks
+        assert s.get(Attendance, top["id"]) is None
+
+    d = client.post(f"/api/review/{face['id']}", json={"action": "confirm", "cadet_id": top["id"]}).json()
+    assert d["recorded"] and d["excel"]["ok"], d
+    assert client.post(f"/api/review/{face['id']}", json={"action": "confirm", "cadet_id": top["id"]}).status_code == 409
+    with get_session() as s:
+        att = s.get(Attendance, top["id"])
+        assert att.check_in_time_source == "live"
+    ws = load_workbook(OUTPUT_DIR / "attendance.xlsx")["Attendance"]
+    row = next(r for r in ws.iter_rows(values_only=True) if r[1] == top["regimental_no"])
+    assert row[9] and "file time" not in row[9], row
+
+    r = client.post("/api/capture", files={"image": ("cam.jpg", shot(stranger_face), "image/jpeg")},
+                    data={"batch_type": "arrival", "school": ""}).json()
+    assert r["faces"][0]["status"] == "unknown", r
+    assert client.post(f"/api/review/{r['faces'][0]['id']}", json={"action": "unknown"}).json()["ok"]
+
+    blank = cv2.imencode(".jpg", np.full((480, 640, 3), 200, np.uint8))[1].tobytes()
+    assert client.post("/api/capture", files={"image": ("x.jpg", blank, "image/jpeg")}).json()["faces"] == []
+    print("capture desk: ok")
 
 
 def _test_signer():
