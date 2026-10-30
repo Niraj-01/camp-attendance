@@ -1,0 +1,33 @@
+"""Paths, matching thresholds and camp settings. Edit CAMP before each camp."""
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = Path(os.environ.get("CAMP_DATA", ROOT / "data"))
+MASTER_DIR = DATA / "master"          # 3000 application PDFs
+BATCH_DIR = DATA / "batches"          # phone photo folders, one per school/batch
+OUTPUT_DIR = DATA / "outputs"
+PHOTO_DIR = DATA / "photos"           # extracted PDF photos
+CROP_DIR = DATA / "crops"             # face crops shown on the review screen
+CERT_DIR = OUTPUT_DIR / "certificates"
+DB_PATH = DATA / "camp.db"
+CERT_TEMPLATE = ROOT / "backend" / "templates" / "certificate_blank.pdf"
+
+for d in (MASTER_DIR, BATCH_DIR, OUTPUT_DIR, PHOTO_DIR, CROP_DIR, CERT_DIR):
+    d.mkdir(parents=True, exist_ok=True)
+
+# Matching (cosine similarity on buffalo_l embeddings). Tune on real data.
+AUTO_ACCEPT = 0.45        # top-1 must be at least this
+AUTO_MARGIN = 0.08        # and beat top-2 by this much
+REVIEW_FLOOR = 0.25       # below this the face is treated as unknown
+MIN_FACE_PX = 40          # ignore detections narrower than this (background people)
+
+CAMP = {
+    "unit": "18 MAH BN NCC JALGAON",
+    "place": "BHUSAWAL",
+    "from": "22 OCT 2026",
+    "to": "31 OCT 2026",
+    "serial_prefix": "18/2026-27/",
+    "default_rank": "CDT",
+    "default_conduct": "Good",
+}

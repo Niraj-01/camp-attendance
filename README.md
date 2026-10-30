@@ -1,0 +1,71 @@
+# Cadet Camp Attendance
+
+Offline tool for an NCC camp. It matches phone photos of arriving and departing cadets
+to the photos in their NIS application PDFs, then exports a Word roll, an Excel attendance
+sheet and certificates signed with the CO's DSC. Everything runs locally on one laptop.
+
+## Run
+
+- Windows (camp laptop): double-click `start.bat`. The first run needs internet once, to
+  install packages and download the face model (~280 MB, into `%USERPROFILE%\.insightface`).
+- macOS/Linux (dev): `./start.sh`, then open http://localhost:8000
+
+## Camp-day workflow
+
+1. **Before camp**: copy all application PDFs into `data/master/`, then click **Import PDFs**.
+   Check `problems` in the result for forms with no photo or a photo too small to match.
+2. **Arrival**: copy one school's phone photos (originals over USB, never WhatsApp) into
+   `data/batches/<name>/`. Choose *arrival* and the school, then click **Process**.
+3. **Review** tab: for each face that wasn't matched automatically, click the right cadet,
+   search by name, or mark it as not in the master list or not a cadet.
+4. **Departure**: same as arrival with *departure*. The cadet's arrival photo is the reference,
+   so this is phone-vs-phone matching.
+5. **Export** tab: Word roll, Excel sheet, certificates, then **Sign all** with the USB token.
+
+CLI equivalents:
+
+```
+python -m backend.ingest_master data/master
+python -m backend.ingest_master --dump form.pdf          # see raw text + parsed fields
+python -m backend.ingest_batch data/batches/zp_arrival arrival "ZP HIGH SCHOOL BHUSAWAL"
+python -m backend.exports.certificate --grid             # template with a 20 pt grid
+python tools/check_photo.py form.pdf                     # PDF photo quality (eye distance)
+```
+
+## Matching rules (`backend/config.py`)
+
+- Search the batch's school first, then all cadets if nothing there is close.
+- Auto-accept if score ≥ `AUTO_ACCEPT` (0.45) **and** ahead of 2nd best by `AUTO_MARGIN` (0.08)
+  **and** same school. Everything else goes to review; below `REVIEW_FLOOR` it's "unknown".
+- Earliest arrival and latest departure win; one cadet is matched at most once per photo.
+- Time comes from EXIF `DateTimeOriginal`, else file time (marked "(file time)" in Excel).
+
+Thresholds are initial values. Tune them on real PDFs and real phone photos.
+
+## Layout
+
+```
+backend/
+  config.py          paths, thresholds, camp settings (edit per camp)
+  db.py              SQLite tables: cadet, photo, match, attendance
+  faces.py           InsightFace buffalo_l: detect + embed
+  ingest_master.py   PDFs -> cadets (LABELS maps form labels to fields)
+  ingest_batch.py    photos -> faces -> matches -> attendance
+  matcher.py         cosine search, school filter, thresholds
+  app.py             FastAPI routes + static UI
+  static/index.html  Dashboard / Review / Export
+  exports/           word.py, excel.py, certificate.py, sign.py
+  templates/         certificate_blank.pdf goes here
+tests/test_pipeline.py  end-to-end test on synthetic PDFs (python -m pytest tests -s)
+data/                   master/, batches/, outputs/, camp.db (gitignored)
+```
+
+## Pending on camp inputs
+
+- `backend/ingest_master.py` `LABELS`: confirm against a real NIS PDF (`--dump`).
+- `backend/templates/certificate_blank.pdf`: until it arrives, a draft page is generated.
+  Then measure `FIELDS`/`CONDUCT` in `exports/certificate.py` and `STAMP_BOX` in `exports/sign.py`.
+- Token driver DLL path (see `exports/sign.py`); test with the real token before camp.
+- Regt No. (Enrollment Number for now), rank (CDT), conduct default (Good): `config.CAMP`.
+
+Licence: InsightFace pretrained weights are for non-commercial use.

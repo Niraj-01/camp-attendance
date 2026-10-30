@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+sqlmodel
+python-multipart
+pymupdf
+numpy
+opencv-python-headless
+pillow
+onnxruntime
+insightface
+python-docx
+openpyxl
+pyhanko[pkcs11]
