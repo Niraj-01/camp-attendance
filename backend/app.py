@@ -254,7 +254,7 @@ def review(match_id: int, req: ReviewReq):
         m = s.get(Match, match_id)
         if not m:
             raise HTTPException(404)
-        if m.status in ("confirmed", "auto"):
+        if m.status in ("confirmed", "accepted", "auto"):
             raise HTTPException(409, "this face was already recorded")
         m.reviewed_by = req.reviewed_by
         photo = s.get(Photo, m.photo_id)
@@ -262,7 +262,9 @@ def review(match_id: int, req: ReviewReq):
             cadet = s.get(Cadet, req.cadet_id) if req.cadet_id else None
             if not cadet:
                 raise HTTPException(400, "cadet_id required")
-            m.cadet_id, m.status = cadet.id, "confirmed"
+            # Clicking the system's own suggestion is routine; only overrides are exceptions.
+            routine = m.status == "suggested" and m.cadet_id == cadet.id
+            m.cadet_id, m.status = cadet.id, "accepted" if routine else "confirmed"
             ingest_batch.apply_match(s, m, photo)
         elif req.action in ("reject", "unknown"):
             m.status = "rejected" if req.action == "reject" else "flagged"
@@ -274,9 +276,9 @@ def review(match_id: int, req: ReviewReq):
             return {"ok": True}
         invalidate_galleries()
         att = s.get(Attendance, cadet.id)
-        return {"ok": True, "cadet": _cadet_card(cadet, s=s),
-                "recorded": _hm(att.check_in_time if photo.batch_type == "arrival" else att.check_out_time),
-                "excel": refresh_excel()}
+        recorded = (att.check_in_time if photo.batch_type == "arrival" else att.check_out_time) if att else None
+        return {"ok": True, "cadet": _cadet_card(cadet, s=s), "recorded": _hm(recorded),
+                "warning": photo.warning, "excel": refresh_excel()}
 
 
 @app.post("/api/export/{kind}")

@@ -257,6 +257,10 @@ async function post(id, body) {
 async function confirm_(id, cadetId) {
   try {
     const d = await post(id, {action: 'confirm', cadet_id: cadetId, reviewed_by: 'capture desk'});
+    if (d.warning) {
+      $('r' + id).outerHTML = `<div class="done warn">${esc(d.cadet.name)}: ${esc(d.warning)}</div>`;
+      return;
+    }
     const excel = d.excel.ok ? 'Excel sheet updated' : d.excel.error;
     $('r' + id).outerHTML = `<div class="done ${d.excel.ok ? '' : 'warn'}">✓ ${esc(d.cadet.name)}: ${verb().toLowerCase()} ${esc(d.recorded)}<br>
       <span style="font-weight:400">${esc(excel)}</span></div>`;

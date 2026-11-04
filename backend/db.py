@@ -53,7 +53,8 @@ class Match(SQLModel, table=True):
     second_score: float = 0.0
     candidates: str = "[]"              # JSON list of {cadet_id, score} for the review screen
     other_school: bool = False
-    # auto / suggested (live, awaiting click) / review / unknown / confirmed / rejected / flagged
+    # auto / suggested (live, awaiting click) / accepted (suggestion clicked) / review / unknown /
+    # confirmed (officer chose the cadet) / rejected / flagged
     status: str = Field(default="review", index=True)
     reviewed_by: str = ""
 

@@ -25,7 +25,7 @@ from PIL import Image  # noqa: E402
 from backend import faces, ingest_batch, ingest_master  # noqa: E402
 from backend.demo import SCHOOLS, make_pdf  # noqa: E402
 from backend.config import BATCH_DIR, MASTER_DIR  # noqa: E402
-from backend.db import Attendance, Cadet, Match, get_session  # noqa: E402
+from backend.db import Attendance, Cadet, Match, Photo, get_session  # noqa: E402
 from backend.exports import certificate, excel, sign, word  # noqa: E402
 from sqlmodel import select  # noqa: E402
 
@@ -143,6 +143,29 @@ def _capture_desk(group, cadet_face, stranger_face):
     blank = cv2.imencode(".jpg", np.full((480, 640, 3), 200, np.uint8))[1].tobytes()
     assert client.post("/api/capture", files={"image": ("x.jpg", blank, "image/jpeg")}).json()["faces"] == []
     print("capture desk: ok")
+
+
+def test_wrong_clock_is_not_recorded():
+    """A phone with a wrong date can't create a check-in or negative days."""
+    with get_session() as s:
+        c = Cadet(regimental_no="CLOCKTEST", name="CLOCK TEST")
+        s.add(c)
+        s.commit()
+        s.refresh(c)
+        m = Match(photo_id=0, face_index=0, cadet_id=c.id, status="confirmed")
+        new_photo = lambda kind, when: Photo(file_path=f"{kind}{when}", batch_type=kind, exif_time=when)
+
+        p = new_photo("arrival", datetime(2026, 1, 1))
+        ingest_batch.apply_match(s, m, p)
+        assert s.get(Attendance, c.id) is None and "outside the camp dates" in p.warning
+
+        ingest_batch.apply_match(s, m, new_photo("arrival", datetime(2026, 10, 25, 9, 0)))
+        s.flush()
+        p = new_photo("departure", datetime(2026, 10, 24, 9, 0))
+        ingest_batch.apply_match(s, m, p)
+        att = s.get(Attendance, c.id)
+        assert att.check_out_time is None and "before check-in" in p.warning and att.days_present == 1
+        s.rollback()
 
 
 def _test_signer():

@@ -5,14 +5,14 @@ Usage: python -m backend.ingest_batch <folder> <arrival|departure> [school]
 import json
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from PIL import Image
 from sqlmodel import Session, select
 
 from . import faces
-from .config import CROP_DIR
+from .config import CAMP, CROP_DIR
 from .db import Attendance, Cadet, Match, Photo, get_session, init_db, to_blob
 from .matcher import Gallery, match
 
@@ -31,8 +31,16 @@ def exif_time(path: Path) -> datetime | None:
         return None
 
 
+def in_camp_dates(t: datetime) -> bool:
+    """A day of slack either side, for cadets reporting early or leaving late."""
+    start = datetime.strptime(CAMP["from"], "%d %b %Y") - timedelta(days=1)
+    end = datetime.strptime(CAMP["to"], "%d %b %Y") + timedelta(days=2)
+    return start <= t < end
+
+
 def photo_time(p: Photo) -> tuple[datetime, str]:
-    if p.exif_time:
+    # At the desk the laptop's clock is a better witness than a phone with a wrong date.
+    if p.exif_time and (not p.live or in_camp_dates(p.exif_time)):
         return p.exif_time, "exif"
     if p.live:
         return p.file_time or p.processed_at, "live"     # captured at the desk just now
@@ -45,6 +53,18 @@ def apply_match(s: Session, m: Match, photo: Photo) -> None:
         return
     att = s.get(Attendance, m.cadet_id) or Attendance(cadet_id=m.cadet_id)
     t, src = photo_time(photo)
+    # A wrong phone clock must not become an attendance record; the warning reaches Exceptions.
+    problem = ""
+    if src == "exif" and not in_camp_dates(t):
+        problem = f"photo time {t:%d %b %Y %H:%M} is outside the camp dates; check the phone clock. Time not recorded"
+    elif photo.batch_type == "departure" and att.check_in_time and t < att.check_in_time:
+        problem = f"departure time {t:%d %b %H:%M} is before check-in; check the phone clock. Time not recorded"
+    elif photo.batch_type == "arrival" and att.check_out_time and t > att.check_out_time:
+        problem = f"arrival time {t:%d %b %H:%M} is after check-out; check the phone clock. Time not recorded"
+    if problem:
+        photo.warning = problem
+        s.add(photo)
+        return
     if photo.batch_type == "arrival":
         if att.check_in_time is None or t < att.check_in_time:
             att.check_in_time, att.check_in_time_source = t, src
