@@ -53,11 +53,30 @@
   <section id="dash">
     <div class="card stats" id="stats"></div>
     <div class="card">
-      <h3>1. Master folder (application PDFs)</h3>
+      <h3>1. Master list (application PDFs)</h3>
       <div class="row">
-        <div><label>Folder</label><input id="masterFolder" placeholder="leave blank for data/master"></div>
-        <div style="flex:0"><button class="act" onclick="ingestMaster(this)">Import PDFs</button></div>
+        <div><label>Upload PDFs</label><input id="masterFiles" type="file" accept="application/pdf" multiple></div>
+        <div style="flex:0"><button class="act" onclick="uploadMaster(this)">Upload &amp; import</button></div>
       </div>
+      <div class="row">
+        <div><label>Or a folder on this computer</label><input id="masterFolder" placeholder="leave blank for data/master"></div>
+        <div style="flex:0"><button class="act sec" onclick="ingestMaster(this)">Import folder</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Add a cadet by hand</h3>
+      <p class="muted" style="margin-top:0">For a cadet missing from the master list. The photo becomes their reference face.</p>
+      <div class="row">
+        <div><label>Full name</label><input id="addName"></div>
+        <div><label>School</label><input id="addSchool" list="schoolList"></div>
+        <div><label>Regt / Enrollment no. (optional)</label><input id="addRegt"></div>
+      </div>
+      <div class="row">
+        <div><label>Reason</label><input id="addReason" placeholder="e.g. late enrolment"></div>
+        <div><label>Photo (front-facing)</label><input id="addPhoto" type="file" accept="image/*" capture="user"></div>
+        <div style="flex:0"><button class="act" onclick="addCadet(this)">Add cadet</button></div>
+      </div>
+      <datalist id="schoolList"></datalist>
     </div>
     <div class="card">
       <h3>2. Photo batch</h3>
@@ -129,8 +148,29 @@ async function refresh() {
   const sel = $('batchSchool'), cur = sel.value;
   sel.innerHTML = '<option value="">(search all)</option>' + schools.map(x => `<option>${esc(x)}</option>`).join('');
   sel.value = cur;
+  $('schoolList').innerHTML = schools.map(x => `<option value="${esc(x)}">`).join('');
 }
 
+const postForm = async (path, fd) => {
+  const r = await fetch(path, {method: 'POST', body: fd});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail ? JSON.stringify(data.detail) : r.statusText);
+  return data;
+};
+const uploadMaster = btn => busy(btn, () => {
+  const fd = new FormData();
+  for (const f of $('masterFiles').files) fd.append('files', f);
+  if (!fd.has('files')) throw new Error('Choose one or more PDF files first');
+  return postForm('/api/master/upload', fd);
+}, $('log'));
+const addCadet = btn => busy(btn, () => {
+  if (!$('addName').value || !$('addPhoto').files[0]) throw new Error('Name and photo are required');
+  const fd = new FormData();
+  fd.append('name', $('addName').value); fd.append('school', $('addSchool').value);
+  fd.append('regimental_no', $('addRegt').value); fd.append('reason', $('addReason').value);
+  fd.append('image', $('addPhoto').files[0]);
+  return postForm('/api/cadets', fd);
+}, $('log'));
 const ingestMaster = btn => busy(btn, () => api('/api/ingest/master', $('masterFolder').value ? {folder:$('masterFolder').value} : {}), $('log'));
 const ingestBatch = btn => busy(btn, () => api('/api/ingest/batch', {folder:$('batchFolder').value, batch_type:$('batchType').value, school:$('batchSchool').value}), $('log'));
 const exp = (btn, kind) => busy(btn, () => api('/api/export/' + kind, {}), $('exportLog'));

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camp Attendance</title>
+<style>
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#f5f6f8;
+         font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:#1b1f24; padding:16px; }
+  form { background:#fff; border:1px solid #dde1e6; border-radius:12px; padding:24px; width:100%; max-width:340px; }
+  h1 { font-size:18px; margin:0 0 4px; color:#1f3864; }
+  p { color:#5f6b7a; margin:0 0 16px; font-size:13px; }
+  input { font:inherit; font-size:20px; letter-spacing:.3em; text-align:center; padding:10px; border:1px solid #dde1e6; border-radius:8px; width:100%; box-sizing:border-box; }
+  button { margin-top:12px; width:100%; padding:12px; border:0; border-radius:8px; background:#1f3864; color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  .err { color:#b42318; font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<form method="post" action="/api/login">
+  <h1>Camp Attendance</h1>
+  <p>Enter the desk PIN to continue.</p>
+  <input name="pin" type="password" inputmode="numeric" autocomplete="current-password" autofocus required>
+  <div class="err" id="err" hidden>Wrong PIN, try again.</div>
+  <button>Enter</button>
+</form>
+<script>if (location.search.includes('wrong')) document.getElementById('err').hidden = false;</script>
+</body>
+</html>

@@ -23,34 +23,13 @@ import pymupdf  # noqa: E402
 from PIL import Image  # noqa: E402
 
 from backend import faces, ingest_batch, ingest_master  # noqa: E402
+from backend.demo import SCHOOLS, make_pdf  # noqa: E402
 from backend.config import BATCH_DIR, MASTER_DIR  # noqa: E402
 from backend.db import Attendance, Cadet, Match, get_session  # noqa: E402
 from backend.exports import certificate, excel, sign, word  # noqa: E402
 from sqlmodel import select  # noqa: E402
 
 SAMPLES = Path(insightface.__file__).parent / "data" / "images"
-SCHOOLS = ["ZP HIGH SCHOOL BHUSAWAL", "NEW ENGLISH SCHOOL JALGAON"]
-
-
-def make_pdf(path: Path, i: int, photo: np.ndarray, school: str):
-    """Mimic the NIS layout: header, photo top-left, NCC logo second, label: value text."""
-    ok, jpg = cv2.imencode(".jpg", cv2.resize(photo, (276, 354)), [cv2.IMWRITE_JPEG_QUALITY, 70])
-    logo = np.full((120, 120, 3), (40, 40, 160), np.uint8)
-    _, logo_png = cv2.imencode(".png", logo)
-    doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_image(pymupdf.Rect(40, 60, 178, 237), stream=jpg.tobytes())
-    page.insert_image(pymupdf.Rect(480, 40, 540, 100), stream=logo_png.tobytes())
-    lines = ["NCC Enrollment Form - 18 Mah BN Jalgaon",
-             f"Enrollment Number: MH2026JDIA443{i:04d}",
-             f"Full Name: Test Cadet {chr(65 + i)}",
-             "Father's Name:",                    # value on the next line, as Chrome tables print
-             f"Father {chr(65 + i)}",
-             "Gender: Male", "Date of Birth: 01/01/2011",
-             f"Institute(NCC): {school}", "Wing: Junior Division", "Study in: 9th",
-             "Bank Account: 000000 (must not be imported)"]
-    page.insert_text((200, 80), "\n".join(lines), fontsize=10)
-    doc.save(path)
 
 
 def save_with_exif(img: np.ndarray, path: Path, when: datetime):

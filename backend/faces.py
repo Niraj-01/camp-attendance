@@ -47,12 +47,20 @@ def shrink(img: np.ndarray, max_side: int = 1600) -> np.ndarray:
 
 
 def detect(img: np.ndarray) -> list[DetectedFace]:
+    raw, pad = _app().get(img), 0
+    if not raw:
+        # The detector misses faces that fill the whole frame (tight passport crops),
+        # so retry with a white border and shift the boxes back afterwards.
+        pad = max(img.shape[:2]) // 2
+        raw = _app().get(cv2.copyMakeBorder(img, pad, pad, pad, pad, cv2.BORDER_CONSTANT,
+                                            value=(255, 255, 255)))
     faces = []
-    for f in _app().get(img):
+    for f in raw:
         emb = f.embedding / np.linalg.norm(f.embedding)
         ied = float(np.linalg.norm(f.kps[0] - f.kps[1]))
-        face = DetectedFace(f.bbox.astype(int), emb.astype(np.float32), float(f.det_score), ied)
-        if face.width >= MIN_FACE_PX:
+        bbox = (f.bbox - pad).astype(int)
+        face = DetectedFace(bbox, emb.astype(np.float32), float(f.det_score), ied)
+        if face.width >= min(MIN_FACE_PX, img.shape[1] // 2):
             faces.append(face)
     return sorted(faces, key=lambda f: f.width, reverse=True)
 

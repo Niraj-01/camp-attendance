@@ -1,8 +1,25 @@
+---
+title: Cadet Camp Attendance
+emoji: 🎖️
+colorFrom: blue
+colorTo: green
+sdk: docker
+app_port: 7860
+pinned: false
+short_description: Face-matched check-in for NCC camps (demo data only)
+---
+
 # Cadet Camp Attendance
 
 Offline tool for an NCC camp. It matches phone photos of arriving and departing cadets
 to the photos in their NIS application PDFs, then exports a Word roll, an Excel attendance
 sheet and certificates signed with the CO's DSC. Everything runs locally on one laptop.
+
+## Hosted demo
+
+`Dockerfile` runs the app on Hugging Face Spaces (or any Docker host) with dummy cadets
+seeded at startup (`backend/demo.py`). Set the `APP_PIN` secret: every page asks for it.
+Never upload real cadet data to the demo; the camp itself runs locally.
 
 ## Run
 

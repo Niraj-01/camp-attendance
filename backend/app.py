@@ -1,11 +1,14 @@
 """FastAPI app. Run: uvicorn backend.app:app --port 8000, then open http://localhost:8000"""
+import hashlib
+import hmac
 import json
+import os
 import threading
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlmodel import func, select
@@ -19,6 +22,33 @@ from .matcher import Gallery
 app = FastAPI(title="Cadet Camp Attendance")
 init_db()
 STATIC = Path(__file__).parent / "static"
+
+# Set APP_PIN whenever the app is reachable by anyone other than this laptop.
+APP_PIN = os.environ.get("APP_PIN", "")
+_PIN_TOKEN = hmac.new(APP_PIN.encode(), b"camp-attendance", hashlib.sha256).hexdigest()
+OPEN_PATHS = {"/login.html", "/api/login"}
+
+
+@app.middleware("http")
+async def pin_gate(request: Request, call_next):
+    if not APP_PIN or request.url.path in OPEN_PATHS:
+        return await call_next(request)
+    if hmac.compare_digest(request.cookies.get("camp_pin", ""), _PIN_TOKEN):
+        return await call_next(request)
+    if request.url.path.startswith(("/api/", "/files/")):
+        return JSONResponse({"detail": "PIN required"}, status_code=401)
+    return RedirectResponse("/login.html")
+
+
+@app.post("/api/login")
+def login(request: Request, pin: str = Form(...)):
+    if not APP_PIN or not hmac.compare_digest(pin, APP_PIN):
+        return RedirectResponse("/login.html?wrong=1", status_code=303)
+    resp = RedirectResponse("/", status_code=303)
+    resp.set_cookie("camp_pin", _PIN_TOKEN, max_age=12 * 3600, httponly=True, samesite="lax",
+                    secure=request.headers.get("x-forwarded-proto", request.url.scheme) == "https")
+    return resp
+
 PENDING = ["suggested", "review", "unknown"]
 
 # Embeddings are loaded once per batch type and reloaded only when they change
@@ -101,6 +131,43 @@ def ingest_master_route(req: MasterReq):
     result = ingest_master.ingest_folder(Path(req.folder))
     invalidate_galleries()
     return result
+
+
+@app.post("/api/master/upload")
+def upload_master(files: list[UploadFile] = File(...)):
+    """Application PDFs uploaded from the browser go into data/master/uploads/<time>/."""
+    folder = MASTER_DIR / "uploads" / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    folder.mkdir(parents=True)
+    for f in files:
+        name = Path(f.filename or "form.pdf").name
+        if name.lower().endswith(".pdf"):
+            (folder / name).write_bytes(f.file.read())
+    result = ingest_master.ingest_folder(folder)
+    invalidate_galleries()
+    return result
+
+
+@app.post("/api/cadets")
+def add_cadet(image: UploadFile = File(...), name: str = Form(...), school: str = Form(""),
+              regimental_no: str = Form(""), father_name: str = Form(""), reason: str = Form("")):
+    """Add a cadet by hand with a photo (missing from the master folder, or for a demo)."""
+    with get_session() as s:
+        if not regimental_no:
+            n = s.exec(select(func.count()).select_from(Cadet).where(Cadet.regimental_no.like("MANUAL-%"))).one()
+            regimental_no = f"MANUAL-{n + 1:04d}"
+        if s.exec(select(Cadet).where(Cadet.regimental_no == regimental_no.upper())).first():
+            raise HTTPException(409, f"{regimental_no} already exists")
+        cadet = Cadet(regimental_no=regimental_no.upper(), name=name.strip().upper(),
+                      school=school.strip().upper(), father_name=father_name.strip().upper(),
+                      unit=CAMP["unit"], source_pdf=f"manual: {reason}" if reason else "manual")
+        note = ingest_master.attach_face(cadet, image.file.read())
+        if not cadet.face_embedding:
+            raise HTTPException(400, f"{note}; use a clear, front-facing photo")
+        s.add(cadet)
+        s.commit()
+        s.refresh(cadet)
+        invalidate_galleries()
+        return {"note": note, "cadet": _cadet_card(cadet, s=s)}
 
 
 @app.post("/api/ingest/batch")

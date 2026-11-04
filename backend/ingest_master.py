@@ -74,24 +74,25 @@ def ingest_pdf(path: Path) -> tuple[Cadet | None, str]:
 
     cadet = Cadet(**{k: v.upper() if k in ("name", "father_name", "school") else v
                      for k, v in fields.items()}, source_pdf=str(path))
-    note = "ok"
+    return cadet, attach_face(cadet, photo)
+
+
+def attach_face(cadet: Cadet, photo: bytes | None) -> str:
+    """Detect the largest face in `photo` and store its crop + embedding on the cadet."""
     img = faces.load_image(photo) if photo else None
     if img is None:
-        note = "no photo"
-    else:
-        found = faces.detect(img)
-        if not found:
-            note = "no face in photo"
-        else:
-            f = found[0]
-            photo_path = PHOTO_DIR / f"{cadet.regimental_no}.jpg"
-            faces.save_jpg(faces.crop(img, f.bbox, pad=0.6), photo_path)
-            cadet.photo_path = str(photo_path)
-            cadet.face_embedding = to_blob(f.embedding)
-            cadet.embedding_quality = round(f.ied, 1)
-            if f.ied < 20:
-                note = f"photo too small (eye distance {f.ied:.0f}px)"
-    return cadet, note
+        return "no photo"
+    img = faces.shrink(img)
+    found = faces.detect(img)
+    if not found:
+        return "no face in photo"
+    f = found[0]
+    photo_path = PHOTO_DIR / f"{re.sub(r'[^A-Za-z0-9_-]', '_', cadet.regimental_no)}.jpg"
+    faces.save_jpg(faces.crop(img, f.bbox, pad=0.6), photo_path)
+    cadet.photo_path = str(photo_path)
+    cadet.face_embedding = to_blob(f.embedding)
+    cadet.embedding_quality = round(f.ied, 1)
+    return f"photo too small (eye distance {f.ied:.0f}px)" if f.ied < 20 else "ok"
 
 
 def ingest_folder(folder: Path = MASTER_DIR) -> dict:
