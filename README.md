@@ -45,7 +45,7 @@ CLI equivalents:
 python -m backend.ingest_master data/master
 python -m backend.ingest_master --dump form.pdf          # see raw text + parsed fields
 python -m backend.ingest_batch data/batches/zp_arrival arrival "ZP HIGH SCHOOL BHUSAWAL"
-python -m backend.exports.certificate --grid             # template with a 20 pt grid
+python tools/prepare_certificate_template.py design.pdf  # rebuild the blank certificate
 python tools/check_photo.py form.pdf                     # PDF photo quality (eye distance)
 ```
 
@@ -80,8 +80,8 @@ data/                   master/, batches/, outputs/, camp.db (gitignored)
 ## Pending on camp inputs
 
 - `backend/ingest_master.py` `LABELS`: confirm against a real NIS PDF (`--dump`).
-- `backend/templates/certificate_blank.pdf`: until it arrives, a draft page is generated.
-  Then measure `FIELDS`/`CONDUCT` in `exports/certificate.py` and `STAMP_BOX` in `exports/sign.py`.
+- Certificate template: built from the camp's `CAMP CERTIFICATE 121.pdf`. Place and dates are
+  part of the design, so another camp needs a new template, not just `config.CAMP`.
 - Token driver DLL path (see `exports/sign.py`); test with the real token before camp.
 - Regt No. (Enrollment Number for now), rank (CDT), conduct default (Good): `config.CAMP`.
 

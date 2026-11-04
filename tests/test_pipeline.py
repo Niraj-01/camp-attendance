@@ -96,7 +96,7 @@ def test_pipeline():
 
     print("word:", word.export())
     print("excel:", excel.export())
-    print("certs:", certificate.generate())
+    print("certs:", certificate.generate_all())
     signer = _test_signer()
     print("sign:", sign.sign_all(signer, location="BHUSAWAL"))
     with get_session() as s:
@@ -143,6 +143,27 @@ def _capture_desk(group, cadet_face, stranger_face):
     blank = cv2.imencode(".jpg", np.full((480, 640, 3), 200, np.uint8))[1].tobytes()
     assert client.post("/api/capture", files={"image": ("x.jpg", blank, "image/jpeg")}).json()["faces"] == []
     print("capture desk: ok")
+
+
+def test_certificate_template_is_intact():
+    """The official design stays exactly in place: 7 x 10.5 in, with its lines where printed."""
+    from backend.config import CERT_TEMPLATE
+    page = pymupdf.open(CERT_TEMPLATE)[0]
+    assert (page.rect.width, page.rect.height) == (504, 756)
+    for words, y in (("Regimental No.", 294), ("Participated in", 503), ("Very Good", 589), ("Dated", 697),
+                     ("Camp Commandant", 653)):
+        hit = page.search_for(words)
+        assert hit and abs((hit[0].y0 + hit[0].y1) / 2 - y) < 8, (words, hit)
+
+
+def test_certificate_fields_stay_on_their_lines():
+    from backend.exports.certificate import FIELDS, render
+    long = "VERY LONG INSTITUTE NAME " * 8
+    c = Cadet(regimental_no="LONG-1", name=long, father_name=long, school=long, unit=long)
+    page = pymupdf.open(render(c, "18/2026-27/0001", "Good"))[0]
+    for word in page.get_text("words"):
+        if word[4] in ("VERY", "INSTITUTE") and word[1] > 280:
+            assert word[2] <= max(f[1] for f in FIELDS.values()) + 1, word
 
 
 def test_wrong_clock_is_not_recorded():

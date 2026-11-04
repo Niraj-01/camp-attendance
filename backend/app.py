@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import threading
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from pydantic import BaseModel
 from sqlmodel import func, select
 
 from . import faces, ingest_batch, ingest_master
-from .config import BATCH_DIR, CAMP, CAPTURE_DIR, MASTER_DIR
+from .config import BATCH_DIR, CAMP, CAPTURE_DIR, MASTER_DIR, OUTPUT_DIR
 from .db import Attendance, Cadet, Match, Photo, get_session, init_db
 from .exports import certificate, excel, sign, word
 from .matcher import Gallery
@@ -31,13 +32,23 @@ OPEN_PATHS = {"/login.html", "/api/login"}
 
 @app.middleware("http")
 async def pin_gate(request: Request, call_next):
-    if not APP_PIN or request.url.path in OPEN_PATHS:
+    if not APP_PIN or request.url.path in OPEN_PATHS or request.url.path.startswith("/assets/"):
         return await call_next(request)
     if hmac.compare_digest(request.cookies.get("camp_pin", ""), _PIN_TOKEN):
         return await call_next(request)
     if request.url.path.startswith(("/api/", "/files/")):
         return JSONResponse({"detail": "PIN required"}, status_code=401)
     return RedirectResponse("/login.html")
+
+
+@app.middleware("http")
+async def always_fresh_pages(request: Request, call_next):
+    """Make browsers check for a new version, so nobody is left on an old page after an update."""
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.endswith(".html") or path.startswith("/assets/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 @app.post("/api/login")
@@ -124,6 +135,20 @@ def stats():
 def schools():
     with get_session() as s:
         return [r[0] for r in s.exec(select(Cadet.school, func.count()).group_by(Cadet.school)).all()]
+
+
+@app.get("/api/schools/progress")
+def school_progress():
+    with get_session() as s:
+        atts = {a.cadet_id: a for a in s.exec(select(Attendance)).all()}
+        out: dict[str, dict] = {}
+        for cadet_id, school in s.exec(select(Cadet.id, Cadet.school)).all():
+            row = out.setdefault(school, {"school": school, "enrolled": 0, "reported": 0, "departed": 0})
+            att = atts.get(cadet_id)
+            row["enrolled"] += 1
+            row["reported"] += bool(att and att.check_in_time)
+            row["departed"] += bool(att and att.check_out_time)
+        return sorted(out.values(), key=lambda r: r["school"])
 
 
 @app.post("/api/ingest/master")
@@ -288,8 +313,58 @@ def export(kind: str):
     if kind == "excel":
         return {"path": str(excel.export())}
     if kind == "certificates":
-        return certificate.generate()
+        return certificate.generate_all()
     raise HTTPException(404)
+
+
+@app.get("/api/certificates/candidates")
+def certificate_candidates(q: str = "", limit: int = 50):
+    """Cadets for the individual-certificate picker, those who have departed first."""
+    with get_session() as s:
+        query = select(Cadet, Attendance).join(Attendance, isouter=True)
+        if q.strip():
+            like = f"%{q.strip().upper()}%"
+            query = query.where(Cadet.name.like(like) | Cadet.regimental_no.like(like) | Cadet.school.like(like))
+        query = query.order_by(Attendance.check_out_time.is_(None), Cadet.school, Cadet.name).limit(limit)
+        return [{"id": c.id, "name": c.name, "regimental_no": c.regimental_no, "school": c.school,
+                 "checked_in": _hm(a.check_in_time) if a else None,
+                 "checked_out": _hm(a.check_out_time) if a else None,
+                 "ready": bool(a and a.status == "completed"),
+                 "conduct": (a.conduct if a else "") or CAMP["default_conduct"],
+                 "serial_no": a.serial_no if a else "",
+                 "signed": bool(a and a.signed_at)} for c, a in s.exec(query).all()]
+
+
+@app.get("/api/certificates/{cadet_id}/download")
+def certificate_one(cadet_id: int, conduct: str | None = None):
+    try:
+        path, name = certificate.generate_one(cadet_id, conduct)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    return FileResponse(path, filename=name, media_type="application/pdf")
+
+
+@app.get("/api/download/{kind}")
+def download(kind: str):
+    """Build a report and hand it to the browser, so it also works from another device."""
+    if kind == "excel":
+        refresh_excel()     # if the sheet is open in Excel, serve the last saved copy
+        path = OUTPUT_DIR / "attendance.xlsx"
+        if not path.exists():
+            raise HTTPException(404, "No Excel sheet yet")
+    elif kind == "word":
+        path = word.export()
+    elif kind == "certificates":
+        with get_session() as s:
+            pdfs = [Path(a.certificate_path) for a in s.exec(select(Attendance)).all() if a.certificate_path]
+        path = OUTPUT_DIR / "certificates.zip"
+        with zipfile.ZipFile(path, "w") as z:
+            for pdf in pdfs:
+                if pdf.exists():
+                    z.write(pdf, pdf.name)
+    else:
+        raise HTTPException(404)
+    return FileResponse(path, filename=Path(path).name)
 
 
 @app.post("/api/sign")

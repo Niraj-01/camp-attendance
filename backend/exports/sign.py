@@ -16,9 +16,9 @@ from sqlmodel import select
 
 from ..db import Attendance, get_session
 
-# Visible stamp over "Camp Commandant/CO". Placeholder box in PDF points from the
-# BOTTOM-left (pyHanko's convention). Measure on the real template.
-STAMP_BOX = (320, 40, 490, 100)
+# Visible stamp just above "Camp Commandant/CO", in PDF points from the BOTTOM-left
+# (pyHanko's convention) of the 7 x 10.5 in template.
+STAMP_BOX = (273, 112, 458, 157)
 STAMP = TextStampStyle(stamp_text="Digitally signed by %(signer)s\nDate: %(ts)s",
                        border_width=0)
 
