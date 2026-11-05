@@ -150,10 +150,12 @@ def test_certificate_template_is_intact():
     from backend.config import CERT_TEMPLATE
     page = pymupdf.open(CERT_TEMPLATE)[0]
     assert (page.rect.width, page.rect.height) == (504, 756)
-    for words, y in (("Regimental No.", 294), ("Participated in", 503), ("Very Good", 589), ("Dated", 697),
-                     ("Camp Commandant", 653)):
-        hit = page.search_for(words)
-        assert hit and abs((hit[0].y0 + hit[0].y1) / 2 - y) < 8, (words, hit)
+    words = {w[4]: w for w in page.get_text("words")}
+    for word, y in (("Regimental", 294), ("Participated", 503), ("Satisfactory/Good/Very", 589), ("Dated", 697),
+                    ("Commandant/CO", 653)):
+        assert word in words and abs((words[word][1] + words[word][3]) / 2 - y) < 8, (word, words.get(word))
+    # What the camp settings fill in must not be left in the design.
+    assert not {"BHUSAWAL", "OCT", "2026", "18/2026-27/"} & set(words)
 
 
 def test_certificate_fields_stay_on_their_lines():
@@ -164,6 +166,60 @@ def test_certificate_fields_stay_on_their_lines():
     for word in page.get_text("words"):
         if word[4] in ("VERY", "INSTITUTE") and word[1] > 280:
             assert word[2] <= max(f[1] for f in FIELDS.values()) + 1, word
+
+
+def test_camp_settings_reach_everything():
+    from fastapi.testclient import TestClient
+    from backend import app as web
+    from backend.config import CAMP, CAMP_FILE
+    from backend.exports.certificate import file_name
+    client = TestClient(web.app)
+    before = dict(CAMP)
+    form = {**client.get("/api/settings").json(), "name": "Annual Training Camp", "number": "7", "unit": "19 MAH BN",
+            "place": "nashik", "start": "2026-12-03", "end": "2026-12-12", "report_time": "08:30",
+            "cert_date": "2026-12-14", "serial_prefix": "19/2026-27", "first_serial": 50, "default_rank": "SGT"}
+
+    with get_session() as s:
+        cadet = Cadet(regimental_no="SETTINGS1", name="SETTINGS CADET", school="S")
+        s.add(cadet)
+        s.commit()
+        s.refresh(cadet)
+        cid = cadet.id
+        s.add(Attendance(cadet_id=cid, status="completed", check_in_time=datetime(2026, 12, 3), check_out_time=datetime(2026, 12, 12)))
+        s.commit()
+    try:
+        old_path, _ = certificate.generate_one(cid)
+        for bad, why in (({"end": "2026-12-01"}, "before"), ({"place": " "}, "empty"), ({"start": ""}, "date"), ({"first_serial": 0}, "1 or more")):
+            r = client.post("/api/settings", json={**form, **bad})
+            assert r.status_code == 422 and why in r.json()["detail"], r.text
+        assert CAMP["place"] == before["place"], "a rejected form must not change anything"
+
+        r = client.post("/api/settings", json=form).json()
+        assert r["camp"]["place"] == "NASHIK" and r["camp"]["from"] == "03 DEC 2026" and r["camp"]["serial_prefix"] == "19/2026-27/"
+        assert r["cleared"] >= 1 and not Path(old_path).exists(), "stale certificates must not be left to sign"
+        assert CAMP_FILE.exists() and client.get("/api/settings").json()["start"] == "2026-12-03"
+
+        path, name = certificate.generate_one(cid)
+        with get_session() as s:
+            att = s.get(Attendance, cid)
+            assert att.serial_no.startswith("19/2026-27/") and name == file_name(s.get(Cadet, cid))
+            assert s.get(Cadet, cid).unit == ""
+        text = pymupdf.open(path)[0].get_text()
+        for expected in ("NASHIK", "03 DEC 2026", "12 DEC 2026", "14 DEC 2026", "19 MAH BN", "SGT"):
+            assert expected in text, expected
+        assert "BHUSAWAL" not in text and "OCT" not in text
+
+        assert ingest_batch.in_camp_dates(datetime(2026, 12, 5)) and not ingest_batch.in_camp_dates(datetime(2026, 10, 25))
+        assert client.get("/api/settings/preview").headers["content-type"] == "application/pdf"
+        assert "ANNUAL TRAINING CAMP-7 AT NASHIK" in " ".join(p.text for p in __import__("docx").Document(word.export()).paragraphs)
+    finally:
+        CAMP.clear()
+        CAMP.update(before)
+        CAMP_FILE.unlink(missing_ok=True)
+        with get_session() as s:
+            s.delete(s.get(Attendance, cid))
+            s.delete(s.get(Cadet, cid))
+            s.commit()
 
 
 def test_wrong_clock_is_not_recorded():

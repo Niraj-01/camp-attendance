@@ -6,7 +6,7 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from sqlmodel import select
 
-from ..config import OUTPUT_DIR
+from ..config import CAMP, OUTPUT_DIR
 from ..db import Cadet, Match, Photo, get_session
 from .common import fmt, roster
 
@@ -51,7 +51,7 @@ def export(path=OUTPUT_DIR / "attendance.xlsx"):
         for i, r in enumerate(rows, 1):
             c, a = r.cadet, r.att
             flag = " (file time)" if a.check_in_time_source == "file" else ""
-            att_rows.append([i, c.regimental_no, c.name, c.school, c.unit, c.dob, c.gender, c.wing,
+            att_rows.append([i, c.regimental_no, c.name, c.school, c.unit or CAMP["unit"], c.dob, c.gender, c.wing,
                              c.study_in, fmt(a.check_in_time) + flag, fmt(a.check_out_time),
                              a.days_present, a.status, round(r.score, 3) if r.score else None,
                              c.source_pdf.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]])

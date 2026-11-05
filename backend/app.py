@@ -5,7 +5,8 @@ import json
 import os
 import threading
 import zipfile
-from datetime import datetime
+import re
+from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -15,7 +16,7 @@ from pydantic import BaseModel
 from sqlmodel import func, select
 
 from . import faces, ingest_batch, ingest_master
-from .config import BATCH_DIR, CAMP, CAPTURE_DIR, MASTER_DIR, OUTPUT_DIR
+from .config import BATCH_DIR, CAMP, CAPTURE_DIR, MASTER_DIR, OUTPUT_DIR, save_camp
 from .db import Attendance, Cadet, Match, Photo, get_session, init_db
 from .exports import certificate, excel, sign, word
 from .matcher import Gallery
@@ -131,6 +132,84 @@ def stats():
         }
 
 
+def _iso(shown: str) -> str:
+    return datetime.strptime(shown, "%d %b %Y").date().isoformat() if shown else ""
+
+
+def _shown(iso: str, label: str) -> str:
+    try:
+        return date.fromisoformat(iso).strftime("%d %b %Y").upper()
+    except ValueError:
+        raise HTTPException(422, f"{label}: please choose a date")
+
+
+class CampSettings(BaseModel):
+    name: str
+    number: str
+    unit: str
+    place: str
+    start: str
+    end: str
+    report_time: str = ""
+    depart_time: str = ""
+    cert_date: str = ""
+    serial_prefix: str
+    first_serial: int = 1
+    default_rank: str
+    default_conduct: str
+
+
+# Changing any of these makes a certificate already generated out of date.
+ON_CERTIFICATE = ("number", "unit", "place", "from", "to", "cert_date", "serial_prefix", "default_rank", "default_conduct")
+
+
+@app.get("/api/settings")
+def get_settings():
+    return {**CAMP, "start": _iso(CAMP["from"]), "end": _iso(CAMP["to"]), "cert_date": _iso(CAMP["cert_date"])}
+
+
+@app.post("/api/settings")
+def set_settings(req: CampSettings):
+    labels = {"name": "Camp name", "number": "Camp number", "unit": "Unit", "place": "Place",
+              "serial_prefix": "Serial prefix", "default_rank": "Rank"}
+    for key, label in labels.items():
+        if not getattr(req, key).strip():
+            raise HTTPException(422, f"{label} cannot be empty")
+    values = {
+        "name": req.name.strip(), "number": req.number.strip().upper(), "unit": req.unit.strip().upper(),
+        "place": req.place.strip().upper(), "from": _shown(req.start, "First day"), "to": _shown(req.end, "Last day"),
+        "report_time": req.report_time, "depart_time": req.depart_time,
+        "cert_date": _shown(req.cert_date, "Certificate date") if req.cert_date else "",
+        "serial_prefix": req.serial_prefix.strip().rstrip("/") + "/", "first_serial": req.first_serial,
+        "default_rank": req.default_rank.strip().upper(), "default_conduct": req.default_conduct,
+    }
+    if req.end < req.start:
+        raise HTTPException(422, "The last day cannot be before the first day")
+    if req.first_serial < 1:
+        raise HTTPException(422, "First serial number must be 1 or more")
+    if len(values["number"]) > 5:
+        raise HTTPException(422, "Camp number must fit its space on the certificate: 5 characters at most")
+    if req.default_conduct not in certificate.CONDUCT:
+        raise HTTPException(422, f"Conduct must be one of: {', '.join(certificate.CONDUCT)}")
+    for label, value in (("Reporting time", req.report_time), ("Departure time", req.depart_time)):
+        if value and not re.fullmatch(r"\d\d:\d\d", value):
+            raise HTTPException(422, f"{label}: please choose a time")
+    changed = any(values[k] != CAMP[k] for k in ON_CERTIFICATE)
+    save_camp(values)
+    return {"camp": CAMP, **(certificate.discard_unsigned() if changed else {"cleared": 0, "signed": 0})}
+
+
+@app.get("/api/settings/preview")
+def certificate_preview():
+    """A sample certificate with the saved camp details. Nothing is recorded."""
+    sample = Cadet(regimental_no="MH2026SAMPLE0001", name="SAMPLE CADET NAME", father_name="SAMPLE FATHER NAME",
+                   school="SAMPLE SCHOOL NAME")
+    path = OUTPUT_DIR / "certificate_preview.pdf"
+    serial = f"{CAMP['serial_prefix']}{int(CAMP['first_serial']):04d}"
+    certificate.render(sample, serial, CAMP["default_conduct"], path)
+    return FileResponse(path, media_type="application/pdf", headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/schools")
 def schools():
     with get_session() as s:
@@ -184,7 +263,7 @@ def add_cadet(image: UploadFile = File(...), name: str = Form(...), school: str 
             raise HTTPException(409, f"{regimental_no} already exists")
         cadet = Cadet(regimental_no=regimental_no.upper(), name=name.strip().upper(),
                       school=school.strip().upper(), father_name=father_name.strip().upper(),
-                      unit=CAMP["unit"], source_pdf=f"manual: {reason}" if reason else "manual")
+                      source_pdf=f"manual: {reason}" if reason else "manual")
         note = ingest_master.attach_face(cadet, image.file.read())
         if not cadet.face_embedding:
             raise HTTPException(400, f"{note}; use a clear, front-facing photo")

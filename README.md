@@ -23,9 +23,19 @@ Never upload real cadet data to the demo; the camp itself runs locally.
 
 ## Run
 
-- Windows (camp laptop): double-click `start.bat`. The first run needs internet once, to
-  install packages and download the face model (~280 MB, into `%USERPROFILE%\.insightface`).
+- Windows (camp laptop): install Python 3.14 from python.org, ticking "Add Python to PATH". Then
+  double-click `check_laptop.bat`, which sets everything up and tests it on made-up data. After
+  that, `start.bat` runs the app. The first run needs internet once, to install packages and
+  download the face model (~280 MB, into `%USERPROFILE%\.insightface`).
 - macOS/Linux (dev): `./start.sh`, then open http://localhost:8000
+
+## Before each camp
+
+Fill in the **Camp settings** tab: name, number, unit, place, dates, times, certificate date,
+serial prefix, first serial, rank and default conduct. Use **Preview certificate** to check them.
+They are saved in `data/camp_settings.json`. Changing them removes unsigned certificates, so
+generate those again; signed ones keep their old details. The battalion name and printed sentences
+are part of the design: a new design PDF goes through `tools/prepare_certificate_template.py`.
 
 ## Camp-day workflow
 
@@ -63,7 +73,7 @@ Thresholds are initial values. Tune them on real PDFs and real phone photos.
 
 ```
 backend/
-  config.py          paths, thresholds, camp settings (edit per camp)
+  config.py          paths, thresholds, camp setting defaults
   db.py              SQLite tables: cadet, photo, match, attendance
   faces.py           InsightFace buffalo_l: detect + embed
   ingest_master.py   PDFs -> cadets (LABELS maps form labels to fields)
@@ -80,9 +90,7 @@ data/                   master/, batches/, outputs/, camp.db (gitignored)
 ## Pending on camp inputs
 
 - `backend/ingest_master.py` `LABELS`: confirm against a real NIS PDF (`--dump`).
-- Certificate template: built from the camp's `CAMP CERTIFICATE 121.pdf`. Place and dates are
-  part of the design, so another camp needs a new template, not just `config.CAMP`.
 - Token driver DLL path (see `exports/sign.py`); test with the real token before camp.
-- Regt No. (Enrollment Number for now), rank (CDT), conduct default (Good): `config.CAMP`.
+- Regt No. is the Enrollment Number for now.
 
 Licence: InsightFace pretrained weights are for non-commercial use.

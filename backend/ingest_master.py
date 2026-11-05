@@ -10,7 +10,7 @@ import pymupdf
 from sqlmodel import select
 
 from . import faces
-from .config import CAMP, MASTER_DIR, PHOTO_DIR
+from .config import MASTER_DIR, PHOTO_DIR
 from .db import Cadet, get_session, init_db, to_blob
 
 # Form label -> Cadet field. Labels are matched case-insensitively at the start of a line.
@@ -50,7 +50,7 @@ def parse_fields(text: str) -> dict:
                     rest = ""   # next line is another label, so this field is blank
             out[field] = rest.strip()
     m = UNIT_RE.search(text)
-    out["unit"] = m.group(0).strip().upper() if m else CAMP["unit"]
+    out["unit"] = m.group(0).strip().upper() if m else ""    # blank follows the camp settings
     return out
 
 

@@ -1,7 +1,7 @@
 """Fill the camp's official certificate with PyMuPDF text overlays.
 
-The template (tools/prepare_certificate_template.py) already prints the place and dates, so a new
-camp needs a new template, not just new settings in config.CAMP. Positions are PDF points from the
+The camp's place, dates, number and serial prefix come from the camp settings, and the template
+(tools/prepare_certificate_template.py) leaves those spots empty. Positions are PDF points from the
 top-left of the 7 x 10.5 in page.
 """
 import re
@@ -23,7 +23,15 @@ FIELDS = {          # name -> (x0, x1, y of the printed line)
     "unit": (76, 456, 422.7),
     "school": (141, 456, 464.2),
 }
-SERIAL_AT = (425.4, 51.7)   # straight after the printed "18/2026-27/"
+CAMP_SIZE = 13.455  # the size of the template's own text
+CAMP_FIELDS = {     # setting -> places it goes: (x0, x1, baseline, font, size, centred on a line)
+    "place": [(79.7, 169.0, 550.7, "hebo", CAMP_SIZE, True), (83.7, 285, 657.2, "hebo", CAMP_SIZE, False)],
+    "from": [(215.4, 304.7, 550.7, "hebo", CAMP_SIZE, True)],
+    "to": [(334.4, 421.1, 550.7, "hebo", CAMP_SIZE, True)],
+    "dated": [(82.8, 285, 700.8, "hebo", CAMP_SIZE, False)],
+    "number": [(242.5, 261.6, 486.2, "helv", CAMP_SIZE, False), (307.1, 326.2, 507.2, "helv", CAMP_SIZE, False)],
+    "serial": [(361.4, 472, 51.7, "hebo", 12, False)],
+}
 CONDUCT = {                 # option -> where it is printed, Hindi then English: (x0, x1, y)
     "Satisfactory": [(143.8, 189.2, 568.3), (285.4, 348.3, 589.3)],
     "Good": [(197.0, 217.9, 568.3), (356.1, 384.5, 589.3)],
@@ -41,7 +49,17 @@ def file_name(cadet: Cadet) -> str:
     return f"{_safe(cadet.name)}_{_safe(cadet.regimental_no)}.pdf"
 
 
-def render(cadet: Cadet, serial_no: str, conduct: str) -> str:
+def _put(page, text: str, x0: float, x1: float, y: float, font: str, size: float, centred=False) -> None:
+    """Long names and schools shrink to stay on their line."""
+    width = pymupdf.get_text_length(text, font, size)
+    if width > x1 - x0:
+        size *= (x1 - x0) / width
+        width = x1 - x0
+    x = (x0 + x1 - width) / 2 if centred else x0
+    page.insert_text((x, y), text, fontname=font, fontsize=size)
+
+
+def render(cadet: Cadet, serial_no: str, conduct: str, out: Path | None = None) -> str:
     values = {
         "regimental_no": cadet.regimental_no,
         "rank": CAMP["default_rank"],
@@ -52,20 +70,19 @@ def render(cadet: Cadet, serial_no: str, conduct: str) -> str:
     }
     doc = pymupdf.open(CERT_TEMPLATE)
     page = doc[0]
-    page.insert_text(SERIAL_AT, serial_no.rsplit("/", 1)[-1], fontname="hebo", fontsize=FONT_SIZE)
+    camp_values = {"place": CAMP["place"], "from": CAMP["from"], "to": CAMP["to"], "number": CAMP["number"],
+                   "dated": CAMP["cert_date"] or CAMP["to"], "serial": serial_no}
+    for key, places in CAMP_FIELDS.items():
+        for place in places:
+            _put(page, str(camp_values[key]), *place)
     for key, (x0, x1, line) in FIELDS.items():
-        text = str(values[key]).upper()
-        size = FONT_SIZE    # long names and schools shrink to stay on their line
-        width = pymupdf.get_text_length(text, "hebo", size)
-        if width > x1 - x0:
-            size *= (x1 - x0) / width
-        page.insert_text((x0, line - LINE_GAP), text, fontname="hebo", fontsize=size)
+        _put(page, str(values[key]).upper(), x0, x1, line - LINE_GAP, "hebo", FONT_SIZE)
     for option, places in CONDUCT.items():
         if option != conduct:
             for x0, x1, y in places:
                 page.draw_line((x0, y), (x1, y), width=1.2)
 
-    out = CERT_DIR / file_name(cadet)
+    out = out or CERT_DIR / file_name(cadet)
     doc.save(out, garbage=3, deflate=True)
     doc.close()
     return str(out)
@@ -73,13 +90,15 @@ def render(cadet: Cadet, serial_no: str, conduct: str) -> str:
 
 def _next_serial(s: Session) -> str:
     used = [a.serial_no for a in s.exec(select(Attendance)).all() if a.serial_no]
-    n = max((int(x.rsplit("/", 1)[-1]) for x in used), default=0) + 1
+    n = max(max((int(x.rsplit("/", 1)[-1]) for x in used), default=0) + 1, int(CAMP["first_serial"]))
     return f"{CAMP['serial_prefix']}{n:04d}"
 
 
 def _make(s: Session, cadet: Cadet, att: Attendance, conduct: str | None = None) -> None:
-    """Serial numbers are assigned once and kept. Rendering again invalidates any signature."""
-    if not att.serial_no:
+    """A cadet's number is assigned once and kept. Rendering again invalidates any signature."""
+    if att.serial_no:
+        att.serial_no = CAMP["serial_prefix"] + att.serial_no.rsplit("/", 1)[-1]
+    else:
         att.serial_no = _next_serial(s)
     att.conduct = conduct or att.conduct or CAMP["default_conduct"]
     old = att.certificate_path
@@ -89,6 +108,22 @@ def _make(s: Session, cadet: Cadet, att: Attendance, conduct: str | None = None)
     att.signed_at = None
     s.add(att)
     s.commit()
+
+
+def discard_unsigned() -> dict:
+    """After the camp details change, so an out-of-date certificate can't be signed by mistake."""
+    cleared = signed = 0
+    with get_session() as s:
+        for att in s.exec(select(Attendance).where(Attendance.certificate_path != "")).all():
+            if att.signed_at:
+                signed += 1
+            else:
+                Path(att.certificate_path).unlink(missing_ok=True)
+                att.certificate_path = ""
+                s.add(att)
+                cleared += 1
+        s.commit()
+    return {"cleared": cleared, "signed": signed}
 
 
 def generate_all() -> dict:

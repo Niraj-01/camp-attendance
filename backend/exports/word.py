@@ -17,9 +17,11 @@ def export(path=OUTPUT_DIR / "reported_cadets.docx"):
 
     doc = Document()
     doc.styles["Normal"].font.size = Pt(10)
-    h = doc.add_heading(f"{CAMP['unit']}: CAMP AT {CAMP['place']}", level=1)
+    h = doc.add_heading(f"{CAMP['unit']}: {CAMP['name'].upper()}-{CAMP['number']} AT {CAMP['place']}", level=1)
     h.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p = doc.add_paragraph(f"{CAMP['from']} to {CAMP['to']}  |  Reported cadets as on "
+    times = "".join(f"  |  {label} {CAMP[key]}" for label, key in (("Reporting", "report_time"), ("Departure", "depart_time"))
+                    if CAMP[key])
+    p = doc.add_paragraph(f"{CAMP['from']} to {CAMP['to']}{times}  |  Reported cadets as on "
                           f"{datetime.now():%d %b %Y %H:%M}")
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
 

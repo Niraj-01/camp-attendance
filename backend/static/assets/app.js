@@ -41,7 +41,8 @@ async function working(btn, label, fn) {
 
 function campLine(camp) {
   const title = s => s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-  return `${camp.unit} · ${title(camp.place)} · ${camp.from} to ${camp.to}`;
+  const times = [camp.report_time && `reporting ${camp.report_time}`, camp.depart_time && `departure ${camp.depart_time}`].filter(Boolean);
+  return [`${camp.name}-${camp.number}`, camp.unit, title(camp.place), `${camp.from} to ${camp.to}`, ...times].join(' · ');
 }
 
 function candidateCard(c, onclick) {

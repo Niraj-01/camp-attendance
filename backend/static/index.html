@@ -16,6 +16,7 @@
       <button data-tab="overview" class="on">Overview</button>
       <button data-tab="review">Review <span class="count" id="pending" hidden></span></button>
       <button data-tab="reports">Reports</button>
+      <button data-tab="settings">Camp settings</button>
       <a class="cta" href="/capture.html">Capture Desk →</a>
     </nav>
   </div>
@@ -138,6 +139,47 @@
       <div id="signResult"></div>
     </div>
   </section>
+
+  <section id="settings" hidden>
+    <div class="page-head"><h2>Camp settings</h2><p>Set these before each camp. They appear on the certificates, the Word roll and the top of every page.</p></div>
+    <form id="settingsForm" onsubmit="saveSettings(event)">
+      <div class="card">
+        <h3>The camp</h3>
+        <div class="grid">
+          <div><label class="f" for="setName">Camp name</label><input id="setName" type="text" required></div>
+          <div><label class="f" for="setNumber">Camp number</label><input id="setNumber" type="text" maxlength="5" required></div>
+          <div><label class="f" for="setUnit">Unit</label><input id="setUnit" type="text" required></div>
+          <div><label class="f" for="setPlace">Place</label><input id="setPlace" type="text" maxlength="40" required></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Dates and times</h3>
+        <div class="grid">
+          <div><label class="f" for="setStart">First day</label><input id="setStart" type="date" required></div>
+          <div><label class="f" for="setEnd">Last day</label><input id="setEnd" type="date" required></div>
+          <div><label class="f" for="setReport">Reporting time (optional)</label><input id="setReport" type="time"></div>
+          <div><label class="f" for="setDepart">Departure time (optional)</label><input id="setDepart" type="time"></div>
+        </div>
+        <p>Phone photos dated outside these days, allowing one day either side, do not get a time recorded. This catches phones with a wrong clock.</p>
+      </div>
+      <div class="card">
+        <h3>Certificate details</h3>
+        <div class="grid">
+          <div><label class="f" for="setCertDate">Date on certificate (blank = last day)</label><input id="setCertDate" type="date"></div>
+          <div><label class="f" for="setPrefix">Serial prefix</label><input id="setPrefix" type="text" maxlength="24" required></div>
+          <div><label class="f" for="setFirst">First serial number</label><input id="setFirst" type="number" min="1" step="1" required></div>
+          <div><label class="f" for="setRank">Rank</label><input id="setRank" type="text" required></div>
+          <div><label class="f" for="setConduct">Default conduct</label><select id="setConduct"><option>Satisfactory</option><option>Good</option><option>Very Good</option><option>Exemplary</option></select></div>
+        </div>
+        <p>The battalion name at the top and the printed sentences are part of the certificate design, so they don't change here.</p>
+      </div>
+      <div class="card">
+        <button class="btn large" type="submit">Save settings</button>
+        <a class="btn quiet" href="/api/settings/preview" target="_blank" rel="noopener">Preview certificate</a>
+        <div id="settingsResult"></div>
+      </div>
+    </form>
+  </section>
 </main>
 
 <script src="/assets/app.js"></script>
@@ -152,8 +194,35 @@ function openTab(name) {
   store.set('dash.tab', name);
   if (name === 'review') loadQueue();
   if (name === 'reports') findCertCadets($('certSearch').value);
+  if (name === 'settings') loadSettings();
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => openTab(b.dataset.tab));
+
+const SETTING_INPUTS = {name:'setName', number:'setNumber', unit:'setUnit', place:'setPlace', start:'setStart', end:'setEnd',
+  report_time:'setReport', depart_time:'setDepart', cert_date:'setCertDate', serial_prefix:'setPrefix', first_serial:'setFirst',
+  default_rank:'setRank', default_conduct:'setConduct'};
+
+async function loadSettings() {
+  const camp = await getJSON('/api/settings');
+  for (const [key, id] of Object.entries(SETTING_INPUTS)) $(id).value = camp[key];
+}
+
+async function saveSettings(ev) {
+  ev.preventDefault();
+  const body = {};
+  for (const [key, id] of Object.entries(SETTING_INPUTS)) body[key] = $(id).value;
+  await working(ev.submitter, 'Saving…', async () => {
+    try {
+      const r = await postJSON('/api/settings', {...body, first_serial: Number(body.first_serial)});
+      $('campLine').textContent = campLine(r.camp);
+      const notes = [];
+      if (r.cleared) notes.push(`${plural(r.cleared, 'unsigned certificate')} removed because the details changed. Generate them again in Reports.`);
+      if (r.signed) notes.push(`${plural(r.signed, 'signed certificate')} kept with the old details.`);
+      show('settingsResult', `<b>Settings saved.</b> ${esc(notes.join(' '))}`, r.signed ? 'warn' : '');
+      loadSettings();
+    } catch (e) { show('settingsResult', esc(e.message), 'bad'); }
+  });
+}
 
 function meter(value, total, cls) {
   const pct = total ? Math.round(value / total * 100) : 0;

@@ -1,4 +1,5 @@
-"""Paths, matching thresholds and camp settings. Edit CAMP before each camp."""
+"""Paths, matching thresholds and camp settings. Camp details are edited on the Camp settings page."""
+import json
 import os
 from pathlib import Path
 
@@ -24,11 +25,28 @@ REVIEW_FLOOR = 0.25       # below this the face is treated as unknown
 MIN_FACE_PX = 40          # ignore detections narrower than this (background people)
 
 CAMP = {
+    "name": "Combined Annual Training Camp",
+    "number": "121",
     "unit": "18 MAH BN NCC JALGAON",
     "place": "BHUSAWAL",
     "from": "22 OCT 2026",
     "to": "31 OCT 2026",
+    "report_time": "",
+    "depart_time": "",
+    "cert_date": "",          # the "Dated" line; blank means the last day of camp
     "serial_prefix": "18/2026-27/",
+    "first_serial": 1,
     "default_rank": "CDT",
     "default_conduct": "Good",
 }
+CAMP_FILE = DATA / "camp_settings.json"
+if CAMP_FILE.exists():
+    CAMP.update(json.loads(CAMP_FILE.read_text("utf-8")))
+
+
+def save_camp(values: dict) -> None:
+    """Every module holds this same CAMP dict, so changes apply without a restart."""
+    CAMP.update(values)
+    tmp = CAMP_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(CAMP, indent=2), "utf-8")
+    os.replace(tmp, CAMP_FILE)

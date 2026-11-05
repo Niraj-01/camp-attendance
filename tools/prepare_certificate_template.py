@@ -1,9 +1,11 @@
 """Turn the designer's certificate PDF into backend/templates/certificate_blank.pdf.
 
 Usage: python tools/prepare_certificate_template.py "CAMP CERTIFICATE 121.pdf"
-Trims the sheet to the 7 x 10.5 in border, which drops the size note, and covers the dots after
-the serial prefix. Prints the conduct word positions for CONDUCT in exports/certificate.py.
+Trims the sheet to the 7 x 10.5 in border, which drops the size note, and takes out the text the
+camp settings fill in: place, dates, serial prefix and camp number. Prints the conduct word
+positions for CONDUCT in exports/certificate.py.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -41,16 +43,50 @@ def conduct_words(page):
     return out
 
 
+def blank_camp_text(doc, page):
+    """Edit the content stream directly: a white cover would show over the watermark, and redaction
+    rewrites the page's text and scrambles the custom-font lines."""
+    span = next(s for b in page.get_text("rawdict")["blocks"] for l in b.get("lines", []) for s in l["spans"]
+                if "Combined Annual" in "".join(c["c"] for c in s["chars"]))
+    text = "".join(c["c"] for c in span["chars"])
+    at = text.index("-121") + 1
+    width = (span["chars"][at + 3]["bbox"][0] - span["chars"][at]["bbox"][0]) / span["size"] * 1000
+
+    xref = page.get_contents()[0]
+    data = doc.xref_stream(xref)
+    first = next(m.group(1).decode() for m in re.finditer(rb"<([0-9a-f]+)>'", data)
+                 if m.group(1).startswith(b"01d801e401f5"))     # "Par..." of the English sentence
+    digits = first[at * 4:(at + 3) * 4]
+
+    out, font, numbers = [], b"", 0
+    for line in data.split(b"\r\n"):
+        m = re.match(rb"/(F\d+) [\d.]+ Tf", line)
+        if m:
+            font = m.group(1)
+        shown = re.fullmatch(rb"<([0-9a-f]+)>(Tj|')", line)
+        if shown and font == b"F30":        # the Arial Bold text: place, dates, serial prefix
+            continue
+        elif shown:
+            hexes = shown.group(1).decode()
+            at_digits = next((i for i in range(0, len(hexes), 4) if hexes.startswith(digits, i)), None)
+            if at_digits is not None:
+                before, after = hexes[:at_digits], hexes[at_digits + len(digits):]
+                # A gap of the same width keeps the rest of the sentence where the designer put it.
+                line = (b"T*\r\n" if shown.group(2) == b"'" else b"") + \
+                    f"[<{before}> {-width:.1f} <{after}>]TJ".encode()
+                numbers += 1
+        out.append(line)
+    assert numbers == 2, f"expected the camp number in the Hindi and English lines, found {numbers}"
+    doc.update_stream(xref, b"\r\n".join(out))
+
+
 src = pymupdf.open(sys.argv[1])
 page = src[0]
 for key, value in conduct_words(page).items():
     print(key, value)
 for word in ("Exemplary",):
     print(word, [[round(v, 1) for v in (r.x0 - BORDER.x0, r.x1 - BORDER.x0, (r.y0 + r.y1) / 2 - BORDER.y0)] for r in page.search_for(word)])
-# Cover the dots rather than redact them: redaction rewrites the page's text and scrambles the
-# custom-font lines. The trim to BORDER below takes the size note off the sheet.
-for r in page.search_for(".............."):
-    page.draw_rect(r + (-0.5, -0.5, 1, 0.5), color=None, fill=(1, 1, 1), overlay=True)
+blank_camp_text(src, page)
 
 doc = pymupdf.open()
 new = doc.new_page(width=BORDER.width, height=BORDER.height)
