@@ -16,7 +16,8 @@ DB_PATH = DATA / "camp.db"
 CERT_TEMPLATE = ROOT / "backend" / "templates" / "certificate_blank.pdf"
 MODEL_ROOT = os.environ.get("CAMP_MODELS", "~/.insightface")     # the installer ships its own copy
 
-for d in (MASTER_DIR, BATCH_DIR, OUTPUT_DIR, PHOTO_DIR, CROP_DIR, CAPTURE_DIR, CERT_DIR):
+DATA_DIRS = (MASTER_DIR, BATCH_DIR, OUTPUT_DIR, PHOTO_DIR, CROP_DIR, CAPTURE_DIR, CERT_DIR)
+for d in DATA_DIRS:
     d.mkdir(parents=True, exist_ok=True)
 
 # Matching (cosine similarity on buffalo_l embeddings). Tune on real data.

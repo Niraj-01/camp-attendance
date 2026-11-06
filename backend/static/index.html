@@ -25,7 +25,10 @@
 
 <main>
   <section id="overview">
-    <div class="page-head"><h2>Parade state</h2><p>Who has reported and who has left, updated as cadets are marked.</p></div>
+    <div class="page-head head-row">
+      <div><h2>Parade state</h2><p>Who has reported and who has left, updated as cadets are marked.</p></div>
+      <button class="btn quiet" onclick="openTab('settings'); $('newCamp').scrollIntoView({behavior:'smooth'})">Start new camp</button>
+    </div>
 
     <div class="state" id="state"></div>
 
@@ -179,6 +182,15 @@
         <div id="settingsResult"></div>
       </div>
     </form>
+    <div class="card" id="newCamp">
+      <h3>Start a new camp</h3>
+      <p>Clears the cadet list, attendance, photos, reports and certificates, so every count goes back to 0. The old camp is saved in an archive folder, not deleted. The settings above stay, so update them for the new camp.</p>
+      <div class="grid">
+        <div><label class="f" for="newCampConfirm">Type NEW CAMP to confirm</label><input id="newCampConfirm" type="text" autocomplete="off" oninput="$('newCampBtn').disabled = this.value.trim().toUpperCase() !== 'NEW CAMP'"></div>
+        <div><button class="btn stop" id="newCampBtn" disabled onclick="startNewCamp(this)">Start new camp</button></div>
+      </div>
+      <div id="newCampResult"></div>
+    </div>
   </section>
 </main>
 
@@ -224,6 +236,22 @@ async function saveSettings(ev) {
   });
 }
 
+async function startNewCamp(btn) {
+  await working(btn, 'Starting…', async () => {
+    try {
+      const r = await postJSON('/api/camp/new', {confirm: $('newCampConfirm').value});
+      ['masterResult', 'certList', 'signResult', 'settingsResult'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
+      $('newCampConfirm').value = '';
+      await refresh();
+      openTab('overview');
+      scrollTo(0, 0);
+      toast('New camp started. The old camp is saved in the archive folder.');
+      show('newCampResult', `Last camp saved in <code>${esc(r.archive)}</code>`);
+    } catch (e) { show('newCampResult', esc(e.message), 'bad'); }
+  });
+  $('newCampBtn').disabled = $('newCampConfirm').value.trim().toUpperCase() !== 'NEW CAMP';
+}
+
 function meter(value, total, cls) {
   const pct = total ? Math.round(value / total * 100) : 0;
   return `<div class="meter ${cls || ''}" role="img" aria-label="${pct} percent"><i style="width:${pct}%"></i></div>`;
@@ -235,6 +263,7 @@ async function refresh() {
   $('pending').textContent = s.pending_review;
   $('pending').hidden = !s.pending_review;
   $('state').innerHTML = `
+    <div class="tile rise"><div class="num">${s.cadets}</div><div class="lab">Cadets on the list</div></div>
     <div class="tile rise"><div class="num">${s.checked_in}<small> / ${s.cadets}</small></div><div class="lab">Reported</div>${meter(s.checked_in, s.cadets, 'in')}</div>
     <div class="tile rise"><div class="num">${s.checked_out}<small> / ${s.cadets}</small></div><div class="lab">Departed</div>${meter(s.checked_out, s.cadets)}</div>
     <button class="tile rise ${s.pending_review ? 'alert' : ''}" onclick="openTab('review')"><div class="num">${s.pending_review}</div><div class="lab">Waiting for review</div></button>

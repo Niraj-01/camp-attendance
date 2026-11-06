@@ -55,7 +55,8 @@ main { max-width:1180px; margin:0 auto; padding:30px 16px 56px; }
 @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 
 /* Parade state: the headline numbers */
-.state { display:grid; grid-template-columns:1.5fr 1.5fr 1fr 1fr; gap:14px; margin-bottom:18px; }
+.state { display:grid; grid-template-columns:1fr 1.3fr 1.3fr 1fr 1fr; gap:14px; margin-bottom:18px; }
+.head-row { display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; }
 .tile { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; box-shadow:var(--shadow); text-align:left; font:inherit; color:inherit; display:block; width:100%; }
 button.tile { cursor:pointer; } button.tile:hover { border-color:var(--navy); }
 .tile .num { font:700 46px/1 var(--display); color:var(--navy); }

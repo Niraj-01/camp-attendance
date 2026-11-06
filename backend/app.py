@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlmodel import func, select
 
-from . import faces, ingest_batch, ingest_master
+from . import faces, ingest_batch, ingest_master, new_camp
 from .config import BATCH_DIR, CAMP, CAPTURE_DIR, MASTER_DIR, OUTPUT_DIR, save_camp
 from .db import Attendance, Cadet, Match, Photo, get_session, init_db
 from .exports import certificate, excel, sign, word
@@ -197,6 +197,24 @@ def set_settings(req: CampSettings):
     changed = any(values[k] != CAMP[k] for k in ON_CERTIFICATE)
     save_camp(values)
     return {"camp": CAMP, **(certificate.discard_unsigned() if changed else {"cleared": 0, "signed": 0})}
+
+
+class NewCampReq(BaseModel):
+    confirm: str
+
+
+@app.post("/api/camp/new")
+def start_new_camp(req: NewCampReq):
+    if req.confirm.strip().upper() != "NEW CAMP":
+        raise HTTPException(422, "Type NEW CAMP to confirm")
+    try:
+        with _excel_lock:
+            folder = new_camp.archive_camp()
+    except OSError:
+        raise HTTPException(409, "A camp file is open in another program, such as Excel or a PDF viewer. "
+                                 "Close it and try again. Nothing was changed.")
+    invalidate_galleries()
+    return {"archive": str(folder)}
 
 
 @app.get("/api/settings/preview")

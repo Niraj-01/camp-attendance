@@ -31,6 +31,7 @@ CHECKS = {
     "Long names stay on their lines": t.test_certificate_fields_stay_on_their_lines,
     "Camp settings reach the certificate and reports": t.test_camp_settings_reach_everything,
     "A phone with a wrong clock is caught": t.test_wrong_clock_is_not_recorded,
+    "Starting a new camp keeps the old one safe": t.test_new_camp_starts_from_zero,
 }
 for label, check in CHECKS.items():
     start = time.time()

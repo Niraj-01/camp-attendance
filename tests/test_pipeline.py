@@ -222,6 +222,51 @@ def test_camp_settings_reach_everything():
             s.commit()
 
 
+def test_new_camp_starts_from_zero():
+    from fastapi.testclient import TestClient
+    from unittest import mock
+    from backend import app as web, new_camp
+    from backend.config import CAMP, DATA
+    client = TestClient(web.app)
+    with get_session() as s:
+        s.add(Cadet(regimental_no="OLDCAMP1", name="OLD CAMP CADET"))
+        s.commit()
+    (MASTER_DIR / "old_form.pdf").write_bytes(b"old")
+    cadets = client.get("/api/stats").json()["cadets"]
+    assert cadets >= 1
+
+    assert client.post("/api/camp/new", json={"confirm": "yes"}).status_code == 422
+    assert client.get("/api/stats").json()["cadets"] == cadets
+
+    # A file open in Excel stops the move part way: everything must go back as it was.
+    real, calls = new_camp.os.replace, []
+    def fail_third(src, dst):
+        calls.append(src)
+        if len(calls) == 3:
+            raise PermissionError("in use")
+        real(src, dst)
+    before = sorted((DATA / "archive").iterdir()) if (DATA / "archive").exists() else []
+    with mock.patch.object(new_camp.os, "replace", fail_third):
+        assert client.post("/api/camp/new", json={"confirm": "new camp"}).status_code == 409
+    stats = client.get("/api/stats").json()
+    assert stats["cadets"] == cadets and (MASTER_DIR / "old_form.pdf").exists()
+    assert (sorted((DATA / "archive").iterdir()) if (DATA / "archive").exists() else []) == before
+
+    place = CAMP["place"]
+    r = client.post("/api/camp/new", json={"confirm": "NEW CAMP"})
+    assert r.status_code == 200, r.text
+    stats = client.get("/api/stats").json()
+    assert (stats["cadets"], stats["checked_in"], stats["checked_out"], stats["photos"], stats["pending_review"]) == (0, 0, 0, 0, 0)
+    assert stats["camp"]["place"] == place, "settings carry over"
+    assert not list(MASTER_DIR.iterdir()) and client.get("/api/schools/progress").json() == []
+    archive = Path(r.json()["archive"])
+    assert (archive / "camp.db").exists() and (archive / "master" / "old_form.pdf").exists()
+    with get_session() as s:    # the new camp works
+        s.add(Cadet(regimental_no="NEWCAMP1", name="NEW CAMP CADET"))
+        s.commit()
+    assert client.get("/api/stats").json()["cadets"] == 1
+
+
 def test_wrong_clock_is_not_recorded():
     """A phone with a wrong date can't create a check-in or negative days."""
     with get_session() as s:

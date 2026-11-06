@@ -40,7 +40,8 @@ installs to `C:\CampAttendance`. Reinstalling or uninstalling leaves the `data` 
 Fill in the **Camp settings** tab: name, number, unit, place, dates, times, certificate date,
 serial prefix, first serial, rank and default conduct. Use **Preview certificate** to check them.
 They are saved in `data/camp_settings.json`. Changing them removes unsigned certificates, so
-generate those again; signed ones keep their old details. The battalion name and printed sentences
+generate those again; signed ones keep their old details. **Start new camp**, on the same tab, moves
+the list, attendance and files into `data/archive/` so all counts return to 0. The battalion name and printed sentences
 are part of the design: a new design PDF goes through `tools/prepare_certificate_template.py`.
 
 ## Camp-day workflow
