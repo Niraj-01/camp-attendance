@@ -4,3 +4,5 @@ data/
 *.db
 demo_data/
 test_data/
+build/
+dist/

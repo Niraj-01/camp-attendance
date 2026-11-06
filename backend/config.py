@@ -14,6 +14,7 @@ CAPTURE_DIR = DATA / "captures"       # photos taken at the capture desk, one fo
 CERT_DIR = OUTPUT_DIR / "certificates"
 DB_PATH = DATA / "camp.db"
 CERT_TEMPLATE = ROOT / "backend" / "templates" / "certificate_blank.pdf"
+MODEL_ROOT = os.environ.get("CAMP_MODELS", "~/.insightface")     # the installer ships its own copy
 
 for d in (MASTER_DIR, BATCH_DIR, OUTPUT_DIR, PHOTO_DIR, CROP_DIR, CAPTURE_DIR, CERT_DIR):
     d.mkdir(parents=True, exist_ok=True)

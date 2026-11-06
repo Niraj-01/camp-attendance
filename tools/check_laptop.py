@@ -1,7 +1,6 @@
 """Check this computer can run the camp, using made-up data in a temporary folder.
 
-Run by check_laptop.bat. Real camp data is not touched. Needs internet the first time, to download
-the face model. It can't check the webcam or the USB token: try those in the app.
+Real camp data is not touched. It can't check the webcam or the USB token: try those in the app.
 """
 import shutil
 import sys
@@ -18,7 +17,7 @@ free = shutil.disk_usage(ROOT).free / 1e9
 print(f"[{'PASS' if free >= MIN_FREE_GB else 'FAIL'}] Free disk space: {free:.0f} GB (need {MIN_FREE_GB} GB)")
 failed = free < MIN_FREE_GB
 
-print("Loading packages and the face model. The first time downloads about 280 MB...")
+print("Loading packages and the face model...")
 try:
     from tests import test_pipeline as t
 except Exception:

@@ -5,7 +5,7 @@ from functools import lru_cache
 import cv2
 import numpy as np
 
-from .config import MIN_FACE_PX
+from .config import MIN_FACE_PX, MODEL_ROOT
 
 
 @dataclass
@@ -23,7 +23,7 @@ class DetectedFace:
 @lru_cache(maxsize=1)
 def _app():
     from insightface.app import FaceAnalysis
-    app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"],
+    app = FaceAnalysis(name="buffalo_l", root=MODEL_ROOT, providers=["CPUExecutionProvider"],
                        allowed_modules=["detection", "recognition"])
     app.prepare(ctx_id=-1, det_size=(640, 640))
     return app

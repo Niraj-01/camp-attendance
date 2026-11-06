@@ -29,6 +29,12 @@ Never upload real cadet data to the demo; the camp itself runs locally.
   download the face model (~280 MB, into `%USERPROFILE%\.insightface`).
 - macOS/Linux (dev): `./start.sh`, then open http://localhost:8000
 
+## Building the Windows installer
+
+`tools/build_installer.sh` (macOS, needs `brew install makensis`) builds `dist/CampAttendance-Setup.exe`,
+which bundles Python, every package and the face model, so the camp laptop needs no internet. It
+installs to `C:\CampAttendance`. Reinstalling or uninstalling leaves the `data` folder alone.
+
 ## Before each camp
 
 Fill in the **Camp settings** tab: name, number, unit, place, dates, times, certificate date,
