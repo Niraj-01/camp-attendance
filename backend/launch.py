@@ -20,5 +20,7 @@ def open_when_ready():
 
 
 if __name__ == "__main__":
+    print("Camp Attendance is starting. Your browser will open by itself.")
+    print("Keep this window open while using the app. Close it when you are done.\n")
     threading.Thread(target=open_when_ready, daemon=True).start()
     uvicorn.run("backend.app:app", host="127.0.0.1", port=PORT)

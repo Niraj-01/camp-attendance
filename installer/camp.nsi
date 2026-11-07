@@ -14,13 +14,10 @@ SetCompressor /SOLID lzma
 
 !define MUI_ICON "..\build\camp.ico"
 !define MUI_UNICON "..\build\camp.ico"
-!define MUI_WELCOMEPAGE_TEXT "This installs Camp Attendance on this laptop. No internet is needed.$\r$\n$\r$\nAny camp data already on this laptop is kept.$\r$\n$\r$\nClick Install to continue."
-!define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_TEXT "Open Camp Attendance now"
-!define MUI_FINISHPAGE_RUN_FUNCTION OpenApp
-!insertmacro MUI_PAGE_WELCOME
+; One step: say yes to Windows, watch the progress bar, and the app opens.
+AutoCloseWindow true
+ShowInstDetails nevershow
 !insertmacro MUI_PAGE_INSTFILES
-!insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
@@ -34,7 +31,7 @@ Function .onInit
 FunctionEnd
 
 ; Through Explorer, so the app doesn't inherit the installer's administrator rights.
-Function OpenApp
+Function .onInstSuccess
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\Camp Attendance.bat"'
 FunctionEnd
 
@@ -75,12 +72,24 @@ Section "Install"
   CreateDirectory "$INSTDIR\data"
   nsExec::Exec 'icacls "$INSTDIR\data" /grant *S-1-5-32-545:(OI)(CI)M'
 
+  ; Compiling now makes the first start quick, and importing proves the bundle runs on this laptop.
+  DetailPrint "Getting Camp Attendance ready..."
+  SetOutPath "$INSTDIR\app"
+  nsExec::Exec '"$INSTDIR\python\python.exe" -m compileall -q "$INSTDIR\packages" "$INSTDIR\app"'
+  Pop $0
+  nsExec::Exec '"$INSTDIR\python\python.exe" -c "import cv2, onnxruntime, pymupdf, insightface, pyhanko, fastapi"'
+  Pop $0
+  ${If} $0 != 0
+    MessageBox MB_ICONEXCLAMATION "Camp Attendance installed, but a part of it did not load on this laptop (code $0). Open Check this laptop from the Start menu and send a photo of the window to the developer."
+  ${EndIf}
+  SetOutPath "$INSTDIR"
+
   CreateShortcut "$DESKTOP\Camp Attendance.lnk" "$INSTDIR\Camp Attendance.bat" "" "$INSTDIR\camp.ico"
   CreateDirectory "$SMPROGRAMS\Camp Attendance"
   CreateShortcut "$SMPROGRAMS\Camp Attendance\Camp Attendance.lnk" "$INSTDIR\Camp Attendance.bat" "" "$INSTDIR\camp.ico"
-  CreateShortcut "$SMPROGRAMS\Camp Attendance\Check this laptop.lnk" "$INSTDIR\Check Laptop.bat"
-  CreateShortcut "$SMPROGRAMS\Camp Attendance\Camp data folder (back this up).lnk" "$INSTDIR\data"
-  CreateShortcut "$SMPROGRAMS\Camp Attendance\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
+  CreateShortcut "$SMPROGRAMS\Camp Attendance\Check this laptop.lnk" "$INSTDIR\Check Laptop.bat" "" "$INSTDIR\camp.ico"
+  CreateShortcut "$SMPROGRAMS\Camp Attendance\Camp data folder (back this up).lnk" "$INSTDIR\data" "" "$INSTDIR\camp.ico"
+  CreateShortcut "$SMPROGRAMS\Camp Attendance\Uninstall.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\camp.ico"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "Camp Attendance"

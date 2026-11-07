@@ -23,10 +23,9 @@ Never upload real cadet data to the demo; the camp itself runs locally.
 
 ## Run
 
-- Windows (camp laptop): install Python 3.14 from python.org, ticking "Add Python to PATH". Then
-  double-click `check_laptop.bat`, which sets everything up and tests it on made-up data. After
-  that, `start.bat` runs the app. The first run needs internet once, to install packages and
-  download the face model (~280 MB, into `%USERPROFILE%\.insightface`).
+- Windows (camp laptop): double-click `CampAttendance-Setup.exe` and say yes. It needs no Python and
+  no internet, and the app opens when it finishes. Use the desktop icon after that.
+- Windows (developers only): `start.bat` installs from source, and needs Python and internet.
 - macOS/Linux (dev): `./start.sh`, then open http://localhost:8000
 
 ## Building the Windows installer

@@ -52,6 +52,6 @@ BAT
 sed 's/$/\r/' "$STAGE/run.tmp" > "$STAGE/Check Laptop.bat"
 rm "$STAGE/run.tmp"
 
-"$PY" -c "from PIL import Image; Image.open('backend/static/assets/ncc-logo.png').convert('RGBA').save('build/camp.ico', sizes=[(16,16),(32,32),(48,48),(256,256)])"
+"$PY" tools/make_icon.py backend/static/assets/ncc-logo.png build/camp.ico
 makensis -V2 installer/camp.nsi
 ls -lh dist/CampAttendance-Setup.exe

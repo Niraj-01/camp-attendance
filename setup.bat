@@ -15,7 +15,7 @@ echo done> .venv\installed.txt
 exit /b 0
 :nopython
 echo.
-echo Python was not found. Install Python 3.14 from python.org and tick "Add Python to PATH".
+echo You do not need Python. Use CampAttendance-Setup.exe instead: double-click it and say yes.
 exit /b 1
 :failed
 echo.
