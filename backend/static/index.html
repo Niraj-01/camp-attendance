@@ -27,7 +27,7 @@
   <section id="overview">
     <div class="page-head head-row">
       <div><h2>Parade state</h2><p>Who has reported and who has left, updated as cadets are marked.</p></div>
-      <button class="btn quiet" onclick="openTab('settings'); $('newCamp').scrollIntoView({behavior:'smooth'})">Start new camp</button>
+      <button class="btn quiet" onclick="openTab('settings'); $('newCamp').scrollIntoView({behavior:'smooth'})">Reset camp</button>
     </div>
 
     <div class="state" id="state"></div>
@@ -52,27 +52,68 @@
       </label>
       <div class="btn-row" style="margin-top:12px">
         <button class="btn" id="uploadBtn" onclick="uploadMaster(this)">Upload and read forms</button>
+        <label class="btn quiet upload">Browse for a whole folder…<input id="masterDir" type="file" webkitdirectory multiple></label>
       </div>
-      <div id="masterResult"></div>
       <details class="more">
-        <summary>Import a whole folder from this computer</summary>
+        <summary>Or type a folder path on this computer</summary>
         <div class="grid">
           <div><label class="f" for="masterFolder">Folder path</label><input id="masterFolder" type="text" placeholder="Leave blank for data/master"></div>
           <div><button class="btn quiet" onclick="ingestMaster(this)">Import folder</button></div>
         </div>
       </details>
+      <div id="masterResult"></div>
     </div>
 
-    <div class="card rise">
+    <div class="card rise" id="addCard">
       <h3>Add a cadet by hand</h3>
-      <p>For a cadet missing from the master list. Their photo becomes the face the desk looks for.</p>
-      <div class="grid">
-        <div><label class="f" for="addName">Full name</label><input id="addName" type="text" autocomplete="off"></div>
-        <div><label class="f" for="addSchool">School</label><input id="addSchool" type="text" list="schoolList" autocomplete="off"><datalist id="schoolList"></datalist></div>
-        <div><label class="f" for="addRegt">Regt / Enrollment no. (optional)</label><input id="addRegt" type="text" autocomplete="off"></div>
-        <div><label class="f" for="addReason">Reason</label><input id="addReason" type="text" placeholder="e.g. late enrolment"></div>
-        <div><label class="f" for="addPhoto">Clear, front-facing photo</label><input id="addPhoto" type="file" accept="image/*"></div>
-        <div><button class="btn" onclick="addCadet(this)">Add cadet</button></div>
+      <p>For a cadet missing from the master list. Fill in what goes on the certificate; a details form is made for the cadet's record. Their photo becomes the face the Capture Desk looks for. Fields marked <span class="req">*</span> are needed.</p>
+      <div class="add-cadet">
+        <div>
+          <h4>Photo <span class="req">*</span></h4>
+          <div class="chips tabs-like" id="photoMode" role="group" aria-label="Where the photo comes from"></div>
+          <div class="photo-box" id="photoBox"><span>No photo yet</span></div>
+          <div class="btn-row" id="fileControls">
+            <label class="btn quiet upload">Choose a photo or screenshot<input id="addPhoto" type="file" accept="image/*"></label>
+          </div>
+          <div class="btn-row" id="camControls" hidden>
+            <button type="button" class="btn go" id="camShoot">Take photo</button>
+            <button type="button" class="btn quiet" id="camFlip" hidden>Switch camera</button>
+          </div>
+          <span class="hint">Face the camera, plain background, no cap or glasses.</span>
+        </div>
+        <div>
+          <h4>Rank</h4>
+          <div class="chips rank" id="addRank" role="group" aria-label="Rank"></div>
+
+          <h4>Cadet</h4>
+          <div class="grid">
+            <div><label class="f" for="addName">Full name <span class="req">*</span></label><input id="addName" type="text" autocomplete="off" placeholder="As on the certificate"></div>
+            <div><label class="f" for="addFather">Father's name <span class="req">*</span></label><input id="addFather" type="text" autocomplete="off"></div>
+            <div><label class="f" for="addDob">Date of birth</label><input id="addDob" type="date"></div>
+            <div><label class="f" for="addMobile">Mobile number</label><input id="addMobile" type="text" inputmode="tel" autocomplete="off" maxlength="15"></div>
+          </div>
+          <label class="f" style="margin-top:14px">Gender</label>
+          <div class="chips" id="addGender" role="group" aria-label="Gender"></div>
+
+          <h4>School and NCC</h4>
+          <div class="grid">
+            <div><label class="f" for="addSchool">School or college <span class="req">*</span></label><input id="addSchool" type="text" list="schoolList" autocomplete="off"><datalist id="schoolList"></datalist></div>
+            <div><label class="f" for="addClass">Class</label><input id="addClass" type="text" autocomplete="off" placeholder="e.g. 9th"></div>
+            <div><label class="f" for="addRegt">Regimental / Enrollment no.</label><input id="addRegt" type="text" autocomplete="off"><span class="hint">Leave blank if not known: a MANUAL number is given.</span></div>
+            <div><label class="f" for="addUnit">Unit</label><input id="addUnit" type="text" autocomplete="off"><span class="hint">Leave blank for the camp's unit.</span></div>
+          </div>
+          <label class="f" style="margin-top:14px">Division</label>
+          <div class="chips" id="addWing" role="group" aria-label="Division"></div>
+
+          <h4>Why added by hand</h4>
+          <div class="chips" id="addReasonPick" role="group" aria-label="Reason"></div>
+          <div style="margin-top:10px"><label class="f" for="addReason">Details (optional)</label><input id="addReason" type="text" autocomplete="off"></div>
+
+          <div class="form-actions">
+            <button class="btn large" onclick="addCadet(this)">Add cadet and make form</button>
+            <button type="button" class="btn quiet" onclick="clearAddForm()">Clear</button>
+          </div>
+        </div>
       </div>
       <div id="addResult"></div>
     </div>
@@ -81,11 +122,16 @@
       <h3>Process a folder of photos</h3>
       <p>For photos copied from a phone in bulk. To mark cadets one at a time, use the Capture Desk.</p>
       <div class="grid">
-        <div><label class="f" for="batchFolder">Folder path, or a name inside data/batches</label><input id="batchFolder" type="text"></div>
+        <div><label class="f">Photos folder</label><label class="btn quiet upload" style="width:100%">Browse for folder…<input id="batchFiles" type="file" webkitdirectory multiple></label></div>
         <div><label class="f" for="batchType">These photos are</label><select id="batchType"><option value="arrival">Arrivals</option><option value="departure">Departures</option></select></div>
         <div><label class="f" for="batchSchool">School</label><select id="batchSchool"></select></div>
         <div><button class="btn" onclick="ingestBatch(this)">Process photos</button></div>
       </div>
+      <p class="hint" id="batchHint">No folder chosen.</p>
+      <details class="more">
+        <summary>Or type a folder path on this computer</summary>
+        <div><label class="f" for="batchFolder">Folder path, or a name inside data/batches</label><input id="batchFolder" type="text"></div>
+      </details>
       <div id="batchResult"></div>
     </div>
   </section>
@@ -115,11 +161,12 @@
     </div>
     <div class="card">
       <h3>Certificates</h3>
-      <p>A cadet gets a certificate once their departure time is recorded.</p>
+      <p>A certificate can be made on any day once the cadet has reported. Serial numbers are given in order of arrival.</p>
       <div class="cert-options">
         <div>
           <h4>All certificates</h4>
-          <p id="certNote">Creates one certificate per departed cadet and downloads them as a zip. Each file is named after the cadet.</p>
+          <p id="certNote">Creates one certificate per reported cadet and downloads them as a zip. Each file is named after the cadet.</p>
+          <label class="check"><input type="checkbox" id="useSignature"><span>Print the signature image<small id="sigState">Leave unticked to sign the printed certificates by hand.</small></span></label>
           <button class="btn large" onclick="makeCertificates(this)">Generate all certificates</button>
         </div>
         <div>
@@ -132,7 +179,7 @@
     </div>
     <div class="card">
       <h3>Sign certificates</h3>
-      <p>Signs every generated certificate that is not signed yet. The token must be plugged into the camp computer.</p>
+      <p>Optional. Adds the CO's digital signature (DSC) to every generated certificate that is not signed yet. The USB token must be plugged into the camp computer. Not needed if you use the signature image or sign by hand.</p>
       <div class="grid">
         <div><label class="f" for="signMode">Sign with</label><select id="signMode"><option value="token">USB token</option><option value="pfx">.pfx file (testing only)</option></select></div>
         <div><label class="f" for="signPath">Driver DLL or .pfx path</label><input id="signPath" type="text" placeholder="C:\Windows\System32\eps2003csp11.dll"></div>
@@ -171,10 +218,10 @@
           <div><label class="f" for="setCertDate">Date on certificate (blank = last day)</label><input id="setCertDate" type="date"></div>
           <div><label class="f" for="setPrefix">Serial prefix</label><input id="setPrefix" type="text" maxlength="24" required></div>
           <div><label class="f" for="setFirst">First serial number</label><input id="setFirst" type="number" min="1" step="1" required></div>
-          <div><label class="f" for="setRank">Rank</label><input id="setRank" type="text" required></div>
+          <div><label class="f" for="setRank">Default rank</label><select id="setRank" required></select></div>
           <div><label class="f" for="setConduct">Default conduct</label><select id="setConduct"><option>Satisfactory</option><option>Good</option><option>Very Good</option><option>Exemplary</option></select></div>
         </div>
-        <p>The battalion name at the top and the printed sentences are part of the certificate design, so they don't change here.</p>
+        <p>The default rank is used for any cadet without their own rank. Set a cadet's own rank in Reports, or when adding them by hand. The battalion name at the top and the printed sentences are part of the certificate design, so they don't change here.</p>
       </div>
       <div class="card">
         <button class="btn large" type="submit">Save settings</button>
@@ -182,14 +229,44 @@
         <div id="settingsResult"></div>
       </div>
     </form>
-    <div class="card" id="newCamp">
-      <h3>Start a new camp</h3>
-      <p>Clears the cadet list, attendance, photos, reports and certificates, so every count goes back to 0. The old camp is saved in an archive folder, not deleted. The settings above stay, so update them for the new camp.</p>
-      <div class="grid">
-        <div><label class="f" for="newCampConfirm">Type NEW CAMP to confirm</label><input id="newCampConfirm" type="text" autocomplete="off" oninput="$('newCampBtn').disabled = this.value.trim().toUpperCase() !== 'NEW CAMP'"></div>
-        <div><button class="btn stop" id="newCampBtn" disabled onclick="startNewCamp(this)">Start new camp</button></div>
+    <div class="card" id="sigCard">
+      <h3>Signature on certificates</h3>
+      <p>Sign on plain white paper in dark ink, then take a clear photo or scan it. The paper is removed automatically and the signature is placed above "Camp Commandant/CO". When generating certificates you choose whether to print it, so they can still be signed by hand.</p>
+      <div class="sig-box" id="sigBox">No signature uploaded</div>
+      <div class="btn-row">
+        <label class="btn upload">Upload signature image<input id="sigFile" type="file" accept="image/*"></label>
+        <a class="btn quiet" id="sigPreview" href="/api/settings/preview?signature=1" target="_blank" rel="noopener" hidden>Preview on certificate</a>
+        <button type="button" class="btn stop" id="sigRemove" hidden onclick="removeSignature(this)">Remove</button>
       </div>
+      <div id="sigResult"></div>
+    </div>
+
+    <div class="card" id="newCamp">
+      <h3>Reset camp</h3>
+      <p>Starts a new camp from zero: the cadet list, attendance, photos, reports and certificates are cleared. The settings above stay, so update them for the new camp.</p>
+      <ol class="steps">
+        <li><b>Download this camp's record</b>
+          <p>Keep a copy of the attendance sheet and the certificates.</p>
+          <div class="btn-row">
+            <a class="btn quiet" href="/api/download/excel">Attendance sheet (Excel)</a>
+            <a class="btn quiet" href="/api/download/certificates">Certificates (zip)</a>
+          </div>
+        </li>
+        <li><b>Back up and reset</b>
+          <p>Everything is first moved to a backup folder, never deleted. It stays listed under Previous camps below.</p>
+          <div class="grid">
+            <div><label class="f" for="newCampConfirm">Type NEW CAMP to confirm</label><input id="newCampConfirm" type="text" autocomplete="off" oninput="$('newCampBtn').disabled = this.value.trim().toUpperCase() !== 'NEW CAMP'"></div>
+            <div><button class="btn stop" id="newCampBtn" disabled onclick="startNewCamp(this)">Back up and reset camp</button></div>
+          </div>
+        </li>
+      </ol>
       <div id="newCampResult"></div>
+    </div>
+
+    <div class="card" id="pastCamps">
+      <h3>Previous camps</h3>
+      <p>Camps that were reset. Download their attendance sheet or certificates at any time.</p>
+      <div id="campList"></div>
     </div>
   </section>
 </main>
@@ -200,13 +277,39 @@ const show = (id, html, kind) => { $(id).innerHTML = `<div class="result ${kind 
 const list = items => items.length ? `<ul>${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+// Junior to senior, as printed on the certificate (value) and as written (label).
+const RANKS = [['CDT', 'Cdt'], ['L/CPL', 'L/Cpl'], ['CPL', 'Cpl'], ['SGT', 'Sgt'], ['CQMS', 'CQMS'], ['CSM', 'CSM'], ['JUO', 'JUO'], ['SUO', 'SUO']];
+const rankOptions = sel => RANKS.map(([v, l]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${l}</option>`).join('');
+
+// A row of buttons where one is chosen; the group's data-value holds the choice ('' for none).
+function chips(id, options, initial = '', allowNone = true) {
+  const el = $(id);
+  el.innerHTML = options.map(o => Array.isArray(o) ? o : [o, o])
+    .map(([v, l]) => `<button type="button" data-v="${esc(v)}" aria-pressed="false">${esc(l)}</button>`).join('');
+  el.onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    setChip(id, allowNone && el.dataset.value === b.dataset.v ? '' : b.dataset.v);
+    el.dispatchEvent(new Event('change'));
+  };
+  el.dataset.initial = initial;
+  setChip(id, initial);
+}
+function setChip(id, v) {
+  const el = $(id);
+  el.dataset.value = v;
+  el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+}
+const chipValue = id => $(id).dataset.value;
+
 function openTab(name) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('main > section').forEach(s => s.hidden = s.id !== name);
   store.set('dash.tab', name);
   if (name === 'review') loadQueue();
-  if (name === 'reports') findCertCadets($('certSearch').value);
-  if (name === 'settings') loadSettings();
+  if (name === 'reports') { findCertCadets($('certSearch').value); loadSignature(); }
+  if (name === 'settings') { loadSettings(); loadSignature(); loadArchives(); }
+  if (name !== 'overview') stopCamera();
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => openTab(b.dataset.tab));
 
@@ -216,6 +319,7 @@ const SETTING_INPUTS = {name:'setName', number:'setNumber', unit:'setUnit', plac
 
 async function loadSettings() {
   const camp = await getJSON('/api/settings');
+  $('setRank').innerHTML = rankOptions(camp.default_rank);
   for (const [key, id] of Object.entries(SETTING_INPUTS)) $(id).value = camp[key];
 }
 
@@ -242,6 +346,7 @@ async function startNewCamp(btn) {
       const r = await postJSON('/api/camp/new', {confirm: $('newCampConfirm').value});
       ['masterResult', 'certList', 'signResult', 'settingsResult'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
       $('newCampConfirm').value = '';
+      loadArchives();
       await refresh();
       openTab('overview');
       scrollTo(0, 0);
@@ -290,20 +395,31 @@ function masterSummary(o) {
 const drop = $('drop');
 ['dragover', 'dragenter'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(e => drop.addEventListener(e, () => drop.classList.remove('over')));
-drop.addEventListener('drop', ev => { ev.preventDefault(); $('masterFiles').files = ev.dataTransfer.files; fileHint(); });
-$('masterFiles').onchange = fileHint;
+let masterChosen = [];
+const onlyPdfs = files => [...files].filter(f => f.name.toLowerCase().endsWith('.pdf'));
+drop.addEventListener('drop', ev => { ev.preventDefault(); masterChosen = onlyPdfs(ev.dataTransfer.files); fileHint(); });
+$('masterFiles').onchange = e => { masterChosen = onlyPdfs(e.target.files); fileHint(); };
+$('masterDir').onchange = e => {
+  masterChosen = onlyPdfs(e.target.files);
+  fileHint();
+  if (!masterChosen.length) toast('No PDF files in that folder.', true);
+  else uploadMaster($('uploadBtn'));
+};
 function fileHint() {
-  const n = $('masterFiles').files.length;
-  $('dropHint').textContent = n ? `${plural(n, 'file')} selected` : 'You can select many files at once';
+  const n = masterChosen.length;
+  $('dropHint').textContent = n ? `${plural(n, 'PDF')} selected` : 'You can select many files at once';
 }
 
 async function uploadMaster(btn) {
-  const files = $('masterFiles').files;
+  const files = masterChosen;
   if (!files.length) return toast('Choose one or more PDF files first.', true);
   const form = new FormData();
   for (const f of files) form.append('files', f);
   await working(btn, 'Reading forms…', async () => {
-    try { masterSummary(await postForm('/api/master/upload', form)); $('masterFiles').value = ''; fileHint(); await refresh(); }
+    try {
+      masterSummary(await postForm('/api/master/upload', form));
+      masterChosen = []; $('masterFiles').value = $('masterDir').value = ''; fileHint(); await refresh();
+    }
     catch (e) { show('masterResult', esc(e.message), 'bad'); }
   });
 }
@@ -314,29 +430,132 @@ async function ingestMaster(btn) {
     catch (e) { show('masterResult', esc(e.message), 'bad'); }
   });
 }
+// ---- Add a cadet by hand ----
+const REASONS = ['Late enrolment', 'Not in master list', 'Form photo unusable', 'Other'];
+let addPhoto = null, camStream = null, camVideo = null, camFacing = 'user';
+
+chips('photoMode', [['file', 'Choose a file'], ['camera', 'Use the camera']], 'file', false);
+chips('addRank', RANKS, 'CDT', false);
+chips('addGender', ['Male', 'Female', 'Transgender']);
+chips('addWing', ['Senior Division', 'Senior Wing', 'Junior Division', 'Junior Wing']);
+chips('addReasonPick', REASONS);
+$('photoMode').onchange = () => chipValue('photoMode') === 'camera' ? startCamera() : useFileMode();
+
+function showPhoto(blob) {
+  addPhoto = blob;
+  const img = new Image();
+  img.alt = 'Photo of the cadet';
+  img.src = URL.createObjectURL(blob);
+  $('photoBox').replaceChildren(img);
+}
+function useFileMode() {
+  stopCamera();
+  $('fileControls').hidden = false;
+  $('camControls').hidden = true;
+  if (!addPhoto) $('photoBox').innerHTML = '<span>No photo yet</span>';
+}
+$('addPhoto').onchange = e => { if (e.target.files[0]) showPhoto(e.target.files[0]); };
+
+function stopCamera() {
+  camStream?.getTracks().forEach(t => t.stop());
+  camStream = camVideo = null;
+}
+async function startCamera() {
+  $('fileControls').hidden = true;
+  $('camControls').hidden = false;
+  $('camShoot').textContent = 'Take photo';
+  if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) {
+    $('photoBox').innerHTML = '<span>The camera only works on the camp computer itself. Choose a file instead.</span>';
+    $('camShoot').hidden = true;
+    return;
+  }
+  stopCamera();
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:camFacing}, width:{ideal:1280}, height:{ideal:960}}});
+  } catch {
+    $('photoBox').innerHTML = '<span>Camera is blocked or not found. Allow camera access in the browser, or choose a file.</span>';
+    $('camShoot').hidden = true;
+    return;
+  }
+  if (chipValue('photoMode') !== 'camera') return stopCamera();   // switched back while starting
+  camVideo = Object.assign(document.createElement('video'), {autoplay:true, playsInline:true, muted:true, srcObject:camStream});
+  camVideo.classList.toggle('mirror', camStream.getVideoTracks()[0].getSettings().facingMode !== 'environment');
+  $('photoBox').replaceChildren(camVideo, Object.assign(document.createElement('div'), {className:'guide'}));
+  $('camShoot').hidden = false;
+  const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+  $('camFlip').hidden = cams.length < 2;
+}
+$('camFlip').onclick = () => { camFacing = camFacing === 'user' ? 'environment' : 'user'; startCamera(); };
+$('camShoot').onclick = () => {
+  if (!camVideo) return startCamera();            // "Retake"
+  if (!camVideo.videoWidth) return toast('The camera is still starting. Try again in a moment.', true);
+  const c = document.createElement('canvas');
+  c.width = camVideo.videoWidth; c.height = camVideo.videoHeight;
+  c.getContext('2d').drawImage(camVideo, 0, 0);
+  c.toBlob(blob => { stopCamera(); showPhoto(blob); $('camShoot').textContent = 'Retake'; $('camFlip').hidden = true; }, 'image/jpeg', 0.92);
+};
+
+const ADD_FIELDS = ['addName', 'addFather', 'addDob', 'addMobile', 'addSchool', 'addClass', 'addRegt', 'addUnit', 'addReason', 'addPhoto'];
+function clearAddForm() {
+  ADD_FIELDS.forEach(id => $(id).value = '');
+  ['addRank', 'addGender', 'addWing', 'addReasonPick'].forEach(id => setChip(id, $(id).dataset.initial));
+  addPhoto = null;
+  setChip('photoMode', 'file');
+  useFileMode();
+}
+
 async function addCadet(btn) {
-  if (!$('addName').value.trim() || !$('addPhoto').files[0]) return toast('Enter the name and choose a photo.', true);
+  const missing = [['addName', 'full name'], ['addFather', "father's name"], ['addSchool', 'school']]
+    .filter(([id]) => !$(id).value.trim()).map(([, l]) => l);
+  if (!addPhoto) missing.push('photo');
+  if (missing.length) return toast(`Please fill in: ${missing.join(', ')}.`, true);
+  const reason = [chipValue('addReasonPick'), $('addReason').value.trim()].filter(Boolean).join(': ');
   const form = new FormData();
-  form.append('name', $('addName').value);
-  form.append('school', $('addSchool').value);
-  form.append('regimental_no', $('addRegt').value);
-  form.append('reason', $('addReason').value);
-  form.append('image', $('addPhoto').files[0]);
+  const fields = {name:'addName', father_name:'addFather', dob:'addDob', mobile:'addMobile', school:'addSchool',
+                  study_in:'addClass', regimental_no:'addRegt', unit:'addUnit'};
+  for (const [key, id] of Object.entries(fields)) form.append(key, $(id).value);
+  form.append('rank', chipValue('addRank'));
+  form.append('gender', chipValue('addGender'));
+  form.append('wing', chipValue('addWing'));
+  form.append('reason', reason);
+  form.append('image', addPhoto, addPhoto.name || 'camera.jpg');
   await working(btn, 'Adding…', async () => {
     try {
       const r = await postForm('/api/cadets', form);
-      show('addResult', `<b>${esc(r.cadet.name)} added as ${esc(r.cadet.regimental_no)}.</b>The Capture Desk can now find this cadet.`);
-      ['addName', 'addRegt', 'addReason', 'addPhoto'].forEach(id => $(id).value = '');
+      show('addResult', `<b>${esc(r.cadet.name)} added as ${esc(r.cadet.regimental_no)}.</b>
+        The Capture Desk can now find this cadet, and a certificate can be made once they report.
+        <div class="btn-row" style="margin-top:10px"><a class="btn quiet" href="${r.form}" target="_blank" rel="noopener">Open the cadet's details form (PDF)</a></div>`);
+      clearAddForm();
       await refresh();
     } catch (e) { show('addResult', esc(e.message), 'bad'); }
   });
 }
+
+const PHOTO_EXT = /\.(jpe?g|png|heic|webp)$/i;
+let batchChosen = [], batchName = '';
+$('batchFiles').onchange = e => {
+  batchChosen = [...e.target.files].filter(f => PHOTO_EXT.test(f.name));
+  batchName = e.target.files[0]?.webkitRelativePath.split('/')[0] || '';
+  $('batchHint').textContent = batchChosen.length ? `${plural(batchChosen.length, 'photo')} in “${batchName}”. Choose the type and school, then Process photos.`
+    : 'No photos found in that folder.';
+};
 async function ingestBatch(btn) {
   const folder = $('batchFolder').value.trim();
-  if (!folder) return toast('Enter the folder that holds the photos.', true);
-  await working(btn, 'Matching faces…', async () => {
+  if (!batchChosen.length && !folder) return toast('Browse for the folder that holds the photos.', true);
+  await working(btn, batchChosen.length ? 'Uploading and matching…' : 'Matching faces…', async () => {
     try {
-      const o = await postJSON('/api/ingest/batch', {folder, batch_type:$('batchType').value, school:$('batchSchool').value});
+      let o;
+      if (batchChosen.length) {
+        const form = new FormData();
+        batchChosen.forEach(f => form.append('files', f));
+        form.append('batch_type', $('batchType').value);
+        form.append('school', $('batchSchool').value);
+        form.append('folder', batchName);
+        o = await postForm('/api/batch/upload', form);
+        batchChosen = []; $('batchFiles').value = ''; $('batchHint').textContent = 'No folder chosen.';
+      } else {
+        o = await postJSON('/api/ingest/batch', {folder, batch_type:$('batchType').value, school:$('batchSchool').value});
+      }
       show('batchResult', `<b>${plural(o.photos, 'photo')}, ${plural(o.faces, 'face')}: ${o.auto} recorded, ${o.review} to review, ${o.unknown} not recognised.</b>` + list(o.warnings), o.warnings.length ? 'warn' : '');
       await refresh();
     } catch (e) { show('batchResult', esc(e.message), 'bad'); }
@@ -346,13 +565,13 @@ async function ingestBatch(btn) {
 async function makeCertificates(btn) {
   await working(btn, 'Generating…', async () => {
     try {
-      const r = await postJSON('/api/export/certificates');
+      const r = await postJSON('/api/certificates/generate?signature=' + $('useSignature').checked);
       const notes = [`${plural(r.generated, 'certificate')} generated`];
-      if (r.already_signed) notes.push(`${r.already_signed} already signed and kept`);
-      if (r.not_departed) notes.push(`${plural(r.not_departed, 'cadet')} not departed yet`);
+      if (r.already_signed) notes.push(`${r.already_signed} already digitally signed and kept`);
+      if (r.not_reported) notes.push(`${plural(r.not_reported, 'cadet')} not reported yet`);
       $('certNote').textContent = notes.join(', ') + '.';
       if (r.generated || r.already_signed) location.href = '/api/download/certificates';
-      else toast('No cadet has a departure time recorded yet.', true);
+      else toast('No cadet has reported yet.', true);
       findCertCadets($('certSearch').value);
     } catch (e) { toast(e.message, true); }
   });
@@ -367,16 +586,19 @@ function findCertCadets(q) {
       const list = await getJSON('/api/certificates/candidates?q=' + encodeURIComponent(q.trim()));
       $('certList').innerHTML = list.length ? list.map(c => `
         <div class="cert-row">
-          <div class="who-line"><b>${esc(c.name)}</b><small>${esc(c.regimental_no)} · ${esc(c.school)}</small>
-            ${c.signed ? '<span class="tag ok">Signed</span>' : ''}${c.ready ? '' : `<span class="tag warn">${c.checked_in ? 'Not departed yet' : 'Not reported'}</span>`}</div>
-          ${c.ready ? `<select aria-label="Conduct for ${esc(c.name)}" id="cond${c.id}" ${c.signed ? 'disabled' : ''}>${CONDUCTS.map(o => `<option ${o === c.conduct ? 'selected' : ''}>${o}</option>`).join('')}</select>
+          <div class="who-line"><b>${esc(c.name)}</b><small>${esc(c.regimental_no)} · ${esc(c.school)}${c.serial_no ? ` · No. ${esc(c.serial_no)}` : ''}</small>
+            ${c.signed ? '<span class="tag ok">Digitally signed</span>' : ''}${c.ready ? (c.checked_out ? '' : '<span class="tag">In camp</span>') : '<span class="tag warn">Not reported</span>'}
+            ${c.manual_form ? `<a class="tag" href="/api/cadets/${c.id}/form" target="_blank" rel="noopener">Added by hand · form</a>` : ''}</div>
+          ${c.ready ? `<select aria-label="Rank for ${esc(c.name)}" id="rank${c.id}" ${c.signed ? 'disabled' : ''}>${rankOptions(c.rank)}</select>
+          <select aria-label="Conduct for ${esc(c.name)}" id="cond${c.id}" ${c.signed ? 'disabled' : ''}>${CONDUCTS.map(o => `<option ${o === c.conduct ? 'selected' : ''}>${o}</option>`).join('')}</select>
           <button class="btn" onclick="oneCertificate(${c.id})">Download</button>` : ''}
         </div>`).join('') : '<p style="color:var(--muted);margin-top:10px">No cadet found.</p>';
     } catch (e) { toast(e.message, true); }
   }, q ? 250 : 0);
 }
 function oneCertificate(id) {
-  location.href = `/api/certificates/${id}/download?conduct=${encodeURIComponent($('cond' + id).value)}`;
+  const q = new URLSearchParams({conduct: $('cond' + id).value, rank: $('rank' + id).value, signature: $('useSignature').checked});
+  location.href = `/api/certificates/${id}/download?${q}`;
   setTimeout(() => findCertCadets($('certSearch').value), 1500);
 }
 async function signAll(btn) {
@@ -388,6 +610,55 @@ async function signAll(btn) {
       show('signResult', `<b>${plural(r.signed, 'certificate')} signed.</b>` + list(r.failed.map(f => `${f.file}: ${f.error}`)), r.failed.length ? 'warn' : '');
     } catch (e) { show('signResult', esc(e.message), 'bad'); }
   });
+}
+
+// ---- Signature image ----
+async function loadSignature() {
+  const has = await fetch('/api/signature', {cache:'no-store'}).then(r => r.ok).catch(() => false);
+  $('sigBox').innerHTML = has ? `<img src="/api/signature?t=${Date.now()}" alt="Signature">` : 'No signature uploaded';
+  $('sigPreview').hidden = $('sigRemove').hidden = !has;
+  $('useSignature').disabled = !has;
+  if (!has) $('useSignature').checked = false;
+  $('sigState').textContent = has ? 'Leave unticked to sign the printed certificates by hand.'
+    : 'No signature image yet: upload one in Camp settings. Certificates are made without it.';
+}
+function signatureNote(r) {
+  return r.cleared ? ` ${plural(r.cleared, 'unsigned certificate')} removed; generate them again in Reports.` : '';
+}
+$('sigFile').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const form = new FormData();
+  form.append('image', file);
+  try {
+    const r = await postForm('/api/signature', form);
+    show('sigResult', `<b>Signature saved.</b> Check it with Preview on certificate.${esc(signatureNote(r))}`);
+  } catch (err) { show('sigResult', esc(err.message), 'bad'); }
+  e.target.value = '';
+  loadSignature();
+};
+async function removeSignature(btn) {
+  if (!confirm('Remove the signature image?')) return;
+  await working(btn, 'Removing…', async () => {
+    const r = await request('/api/signature', {method:'DELETE'});
+    show('sigResult', `Signature removed.${esc(signatureNote(r))}`);
+    loadSignature();
+  });
+}
+
+// ---- Previous camps ----
+async function loadArchives() {
+  const camps = await getJSON('/api/archives');
+  $('campList').innerHTML = camps.length ? camps.map(c => `
+    <div class="camp-row">
+      <div><b>${esc(c.title)}${c.place ? ` at ${esc(c.place)}` : ''}</b>
+        <small>${c.from ? `${esc(c.from)} to ${esc(c.to)} · ` : ''}reset on ${esc(c.archived)}</small>
+        <small>${plural(c.cadets, 'cadet')}, ${c.reported} reported, ${c.departed} departed, ${plural(c.certificates, 'certificate')}</small></div>
+      <div class="btn-row">
+        ${c.has_excel ? `<a class="btn quiet" href="/api/archives/${c.id}/excel">Excel sheet</a>` : ''}
+        ${c.certificates ? `<a class="btn quiet" href="/api/archives/${c.id}/certificates">Certificates</a>` : ''}
+      </div>
+    </div>`).join('') : '<p style="color:var(--muted)">No earlier camps yet.</p>';
 }
 
 const statusTag = m => ({

@@ -10,7 +10,7 @@ from pathlib import Path
 import pymupdf
 from sqlmodel import Session, select
 
-from ..config import CAMP, CERT_DIR, CERT_TEMPLATE
+from ..config import CAMP, CERT_DIR, CERT_TEMPLATE, RANKS, SIGNATURE_PATH
 from ..db import Attendance, Cadet, get_session
 
 FONT_SIZE = 12
@@ -32,6 +32,7 @@ CAMP_FIELDS = {     # setting -> places it goes: (x0, x1, baseline, font, size, 
     "number": [(242.5, 261.6, 486.2, "helv", CAMP_SIZE, False), (307.1, 326.2, 507.2, "helv", CAMP_SIZE, False)],
     "serial": [(361.4, 472, 51.7, "hebo", 12, False)],
 }
+SIGNATURE_BOX = (300, 600, 425, 645)   # the empty space above "Camp Commandant/CO"
 CONDUCT = {                 # option -> where it is printed, Hindi then English: (x0, x1, y)
     "Satisfactory": [(143.8, 189.2, 568.3), (285.4, 348.3, 589.3)],
     "Good": [(197.0, 217.9, 568.3), (356.1, 384.5, 589.3)],
@@ -59,10 +60,17 @@ def _put(page, text: str, x0: float, x1: float, y: float, font: str, size: float
     page.insert_text((x, y), text, fontname=font, fontsize=size)
 
 
-def render(cadet: Cadet, serial_no: str, conduct: str, out: Path | None = None) -> str:
+def rank_of(cadet: Cadet) -> str:
+    return cadet.rank or CAMP["default_rank"]
+
+
+def render(cadet: Cadet, serial_no: str, conduct: str, out: Path | None = None, signature: bool = False) -> str:
+    """With `signature`, the uploaded signature image is printed above "Camp Commandant/CO"."""
+    if signature and not SIGNATURE_PATH.exists():
+        raise ValueError("No signature image yet. Upload one in Camp settings, or generate without the signature.")
     values = {
         "regimental_no": cadet.regimental_no,
-        "rank": CAMP["default_rank"],
+        "rank": rank_of(cadet),
         "name": cadet.name,
         "father_name": cadet.father_name,
         "unit": cadet.unit or CAMP["unit"],
@@ -81,6 +89,8 @@ def render(cadet: Cadet, serial_no: str, conduct: str, out: Path | None = None) 
         if option != conduct:
             for x0, x1, y in places:
                 page.draw_line((x0, y), (x1, y), width=1.2)
+    if signature:
+        page.insert_image(pymupdf.Rect(*SIGNATURE_BOX), filename=str(SIGNATURE_PATH), keep_proportion=True)
 
     out = out or CERT_DIR / file_name(cadet)
     doc.save(out, garbage=3, deflate=True)
@@ -94,7 +104,7 @@ def _next_serial(s: Session) -> str:
     return f"{CAMP['serial_prefix']}{n:04d}"
 
 
-def _make(s: Session, cadet: Cadet, att: Attendance, conduct: str | None = None) -> None:
+def _make(s: Session, cadet: Cadet, att: Attendance, conduct: str | None = None, signature: bool = False) -> None:
     """A cadet's number is assigned once and kept. Rendering again invalidates any signature."""
     if att.serial_no:
         att.serial_no = CAMP["serial_prefix"] + att.serial_no.rsplit("/", 1)[-1]
@@ -102,7 +112,8 @@ def _make(s: Session, cadet: Cadet, att: Attendance, conduct: str | None = None)
         att.serial_no = _next_serial(s)
     att.conduct = conduct or att.conduct or CAMP["default_conduct"]
     old = att.certificate_path
-    att.certificate_path = render(cadet, att.serial_no, att.conduct)
+    att.certificate_path = render(cadet, att.serial_no, att.conduct, signature=signature)
+    att.with_signature = signature
     if old and old != att.certificate_path:
         Path(old).unlink(missing_ok=True)   # e.g. the cadet's name was corrected
     att.signed_at = None
@@ -126,36 +137,48 @@ def discard_unsigned() -> dict:
     return {"cleared": cleared, "signed": signed}
 
 
-def generate_all() -> dict:
-    """A certificate for every cadet whose departure is recorded; signed ones are left untouched."""
+def generate_all(signature: bool = False) -> dict:
+    """A certificate for every cadet who has reported, on any day of the camp; signed ones are left
+    untouched. New serial numbers go in order of arrival, then departure."""
+    if signature and not SIGNATURE_PATH.exists():
+        raise ValueError("No signature image yet. Upload one in Camp settings, or generate without the signature.")
     made = already_signed = waiting = 0
     with get_session() as s:
         for cadet, att in s.exec(select(Cadet, Attendance).join(Attendance)
-                                 .order_by(Cadet.school, Cadet.name)).all():
-            if att.status != "completed":
+                                 .order_by(Attendance.check_in_time, Attendance.check_out_time, Cadet.name)).all():
+            if not att.check_in_time:
                 waiting += 1
             elif att.signed_at:
                 already_signed += 1
             else:
-                _make(s, cadet, att)
+                _make(s, cadet, att, signature=signature)
                 made += 1
-    return {"generated": made, "already_signed": already_signed, "not_departed": waiting}
+    return {"generated": made, "already_signed": already_signed, "not_reported": waiting}
 
 
-def generate_one(cadet_id: int, conduct: str | None = None) -> tuple[str, str]:
-    """Certificate for one cadet. Returns (path, download name). Raises ValueError with the reason."""
+def generate_one(cadet_id: int, conduct: str | None = None, rank: str | None = None,
+                 signature: bool = False) -> tuple[str, str]:
+    """Certificate for one cadet, any day after they report. Returns (path, download name).
+    A rank given here is saved on the cadet. Raises ValueError with the reason."""
     if conduct and conduct not in CONDUCT:
         raise ValueError(f"Conduct must be one of: {', '.join(CONDUCT)}")
+    if rank and rank not in RANKS:
+        raise ValueError(f"Rank must be one of: {', '.join(RANKS)}")
     with get_session() as s:
         cadet = s.get(Cadet, cadet_id)
         att = s.get(Attendance, cadet_id)
         if not cadet:
             raise ValueError("Cadet not found")
-        if not att or att.status != "completed":
-            raise ValueError(f"{cadet.name} has no departure recorded yet")
+        if not att or not att.check_in_time:
+            raise ValueError(f"{cadet.name} has not reported yet")
         if att.signed_at:
             if conduct and conduct != att.conduct:
                 raise ValueError(f"Already signed with conduct {att.conduct}; it cannot be changed")
+            if rank and rank != rank_of(cadet):
+                raise ValueError(f"Already signed with rank {rank_of(cadet)}; it cannot be changed")
         else:
-            _make(s, cadet, att, conduct)
+            if rank:
+                cadet.rank = rank
+                s.add(cadet)
+            _make(s, cadet, att, conduct, signature)
         return att.certificate_path, file_name(cadet)

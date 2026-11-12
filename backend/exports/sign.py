@@ -19,6 +19,7 @@ from ..db import Attendance, get_session
 # Visible stamp just above "Camp Commandant/CO", in PDF points from the BOTTOM-left
 # (pyHanko's convention) of the 7 x 10.5 in template.
 STAMP_BOX = (273, 112, 458, 157)
+STAMP_BOX_BELOW = (290, 52, 458, 92)    # under "Camp Commandant/CO", when the signature image is above it
 STAMP = TextStampStyle(stamp_text="Digitally signed by %(signer)s\nDate: %(ts)s",
                        border_width=0)
 
@@ -36,14 +37,14 @@ def open_token(lib_path: str, pin: str, token_label: str | None = None):
 
 
 def sign_file(path: str, signer: signers.Signer, reason="Camp attendance certificate",
-              location="") -> None:
+              location="", box=STAMP_BOX) -> None:
     with open(path, "rb") as f:
         w = IncrementalPdfFileWriter(f)
         meta = signers.PdfSignatureMetadata(field_name="CO_Signature", reason=reason,
                                             location=location)
         pdf_signer = signers.PdfSigner(
             meta, signer=signer, stamp_style=STAMP,
-            new_field_spec=fields.SigFieldSpec("CO_Signature", on_page=0, box=STAMP_BOX))
+            new_field_spec=fields.SigFieldSpec("CO_Signature", on_page=0, box=box))
         data = pdf_signer.sign_pdf(w).getvalue()
     with open(path, "wb") as f:
         f.write(data)
@@ -56,7 +57,8 @@ def sign_all(signer: signers.Signer, location: str = "", progress=None) -> dict:
                                                Attendance.signed_at == None)).all()  # noqa: E711
         for i, att in enumerate(todo, 1):
             try:
-                sign_file(att.certificate_path, signer, location=location)
+                sign_file(att.certificate_path, signer, location=location,
+                          box=STAMP_BOX_BELOW if att.with_signature else STAMP_BOX)
                 att.signed_at = datetime.now()
                 s.add(att)
                 done += 1

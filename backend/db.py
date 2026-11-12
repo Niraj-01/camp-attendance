@@ -13,6 +13,7 @@ engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread"
 class Cadet(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     regimental_no: str = Field(index=True, unique=True)   # Enrollment Number until the camp says otherwise
+    rank: str = ""                               # blank means the camp's default rank
     name: str
     father_name: str = ""
     dob: str = ""
@@ -68,6 +69,7 @@ class Attendance(SQLModel, table=True):
     certificate_path: str = ""
     serial_no: str = ""
     conduct: str = ""
+    with_signature: bool = False        # the signature image is printed on the certificate
     signed_at: Optional[NaiveDatetime] = None
 
     @property
@@ -93,7 +95,8 @@ def init_db():
             for col in table.columns:
                 if col.name not in have:
                     ddl = col.type.compile(engine.dialect)
-                    default = " DEFAULT 0" if ddl in ("BOOLEAN", "INTEGER", "FLOAT") else ""
+                    default = " DEFAULT 0" if ddl in ("BOOLEAN", "INTEGER", "FLOAT") else \
+                              " DEFAULT ''" if ddl.startswith("VARCHAR") else ""
                     conn.exec_driver_sql(f"ALTER TABLE {table.name} ADD COLUMN {col.name} {ddl}{default}")
 
 

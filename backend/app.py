@@ -15,10 +15,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlmodel import func, select
 
-from . import faces, ingest_batch, ingest_master, new_camp
-from .config import BATCH_DIR, CAMP, CAPTURE_DIR, MASTER_DIR, OUTPUT_DIR, save_camp
+from . import faces, ingest_batch, ingest_master, manual_form, new_camp
+from .config import (ARCHIVE_DIR, BATCH_DIR, CAMP, CAPTURE_DIR, MASTER_DIR, OUTPUT_DIR, RANKS, SIGNATURE_PATH,
+                     save_camp)
 from .db import Attendance, Cadet, Match, Photo, get_session, init_db
 from .exports import certificate, excel, sign, word
+from .exports import signature as signature_file
 from .matcher import Gallery
 
 app = FastAPI(title="Cadet Camp Attendance")
@@ -189,6 +191,8 @@ def set_settings(req: CampSettings):
         raise HTTPException(422, "First serial number must be 1 or more")
     if len(values["number"]) > 5:
         raise HTTPException(422, "Camp number must fit its space on the certificate: 5 characters at most")
+    if values["default_rank"] not in RANKS:
+        raise HTTPException(422, f"Rank must be one of: {', '.join(RANKS)}")
     if req.default_conduct not in certificate.CONDUCT:
         raise HTTPException(422, f"Conduct must be one of: {', '.join(certificate.CONDUCT)}")
     for label, value in (("Reporting time", req.report_time), ("Departure time", req.depart_time)):
@@ -209,6 +213,7 @@ def start_new_camp(req: NewCampReq):
         raise HTTPException(422, "Type NEW CAMP to confirm")
     try:
         with _excel_lock:
+            excel.export()      # so the archive holds an up-to-date attendance sheet
             folder = new_camp.archive_camp()
     except OSError:
         raise HTTPException(409, "A camp file is open in another program, such as Excel or a PDF viewer. "
@@ -217,14 +222,71 @@ def start_new_camp(req: NewCampReq):
     return {"archive": str(folder)}
 
 
+def _archive(name: str) -> Path:
+    if not re.fullmatch(r"\d{8}_\d{6}", name) or not (ARCHIVE_DIR / name).is_dir():
+        raise HTTPException(404, "No such camp in the archive")
+    return ARCHIVE_DIR / name
+
+
+@app.get("/api/archives")
+def archives():
+    """Earlier camps set aside by Start new camp, newest first."""
+    return [new_camp.describe(f) for f in sorted(ARCHIVE_DIR.glob("*_*"), reverse=True)
+            if re.fullmatch(r"\d{8}_\d{6}", f.name) and f.is_dir()]
+
+
+@app.get("/api/archives/{name}/{kind}")
+def archive_download(name: str, kind: str):
+    folder = _archive(name)
+    label = new_camp.describe(folder)["file_label"]
+    if kind == "excel":
+        path = folder / "outputs" / "attendance.xlsx"
+        if not path.exists():
+            raise HTTPException(404, "This camp has no attendance sheet")
+        return FileResponse(path, filename=f"attendance_{label}.xlsx")
+    if kind == "certificates":
+        path = OUTPUT_DIR / f"certificates_{label}.zip"
+        with zipfile.ZipFile(path, "w") as z:
+            for pdf in (folder / "outputs" / "certificates").glob("*.pdf"):
+                z.write(pdf, pdf.name)
+        return FileResponse(path, filename=path.name)
+    raise HTTPException(404)
+
+
+@app.get("/api/signature")
+def signature_image():
+    if not SIGNATURE_PATH.exists():
+        raise HTTPException(404, "No signature uploaded")
+    return FileResponse(SIGNATURE_PATH, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/signature")
+def upload_signature(image: UploadFile = File(...)):
+    """Signature photographed or scanned on white paper: the paper is made see-through."""
+    try:
+        signature_file.save(image.file.read(), SIGNATURE_PATH)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, **certificate.discard_unsigned()}
+
+
+@app.delete("/api/signature")
+def delete_signature():
+    SIGNATURE_PATH.unlink(missing_ok=True)
+    return {"ok": True, **certificate.discard_unsigned()}
+
+
 @app.get("/api/settings/preview")
-def certificate_preview():
+def certificate_preview(signature: bool = False):
     """A sample certificate with the saved camp details. Nothing is recorded."""
     sample = Cadet(regimental_no="MH2026SAMPLE0001", name="SAMPLE CADET NAME", father_name="SAMPLE FATHER NAME",
                    school="SAMPLE SCHOOL NAME")
     path = OUTPUT_DIR / "certificate_preview.pdf"
     serial = f"{CAMP['serial_prefix']}{int(CAMP['first_serial']):04d}"
-    certificate.render(sample, serial, CAMP["default_conduct"], path)
+    try:
+        certificate.render(sample, serial, CAMP["default_conduct"], path, signature=signature)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
     return FileResponse(path, media_type="application/pdf", headers={"Cache-Control": "no-store"})
 
 
@@ -271,25 +333,75 @@ def upload_master(files: list[UploadFile] = File(...)):
 
 @app.post("/api/cadets")
 def add_cadet(image: UploadFile = File(...), name: str = Form(...), school: str = Form(""),
-              regimental_no: str = Form(""), father_name: str = Form(""), reason: str = Form("")):
-    """Add a cadet by hand with a photo (missing from the master folder, or for a demo)."""
+              regimental_no: str = Form(""), father_name: str = Form(""), reason: str = Form(""),
+              rank: str = Form(""), dob: str = Form(""), gender: str = Form(""), mobile: str = Form(""),
+              study_in: str = Form(""), wing: str = Form(""), unit: str = Form("")):
+    """Add a cadet by hand with a photo (missing from the master folder, or for a demo).
+    A details form is made for them, and they get a certificate like everyone else."""
+    rank = rank.strip().upper()
+    if rank and rank not in RANKS:
+        raise HTTPException(422, f"Rank must be one of: {', '.join(RANKS)}")
+    if not name.strip():
+        raise HTTPException(422, "Full name cannot be empty")
+    if dob:
+        try:
+            dob = date.fromisoformat(dob).strftime("%d/%m/%Y")
+        except ValueError:
+            raise HTTPException(422, "Date of birth: please choose a date")
+    mobile = re.sub(r"[^\d+]", "", mobile)
     with get_session() as s:
+        regimental_no = regimental_no.strip().upper()
         if not regimental_no:
             n = s.exec(select(func.count()).select_from(Cadet).where(Cadet.regimental_no.like("MANUAL-%"))).one()
             regimental_no = f"MANUAL-{n + 1:04d}"
-        if s.exec(select(Cadet).where(Cadet.regimental_no == regimental_no.upper())).first():
+        if s.exec(select(Cadet).where(Cadet.regimental_no == regimental_no)).first():
             raise HTTPException(409, f"{regimental_no} already exists")
-        cadet = Cadet(regimental_no=regimental_no.upper(), name=name.strip().upper(),
+        cadet = Cadet(regimental_no=regimental_no, rank=rank, name=name.strip().upper(),
                       school=school.strip().upper(), father_name=father_name.strip().upper(),
-                      source_pdf=f"manual: {reason}" if reason else "manual")
+                      dob=dob, gender=gender.strip(), mobile=mobile, study_in=study_in.strip(),
+                      wing=wing.strip(), unit=unit.strip().upper())
         note = ingest_master.attach_face(cadet, image.file.read())
         if not cadet.face_embedding:
             raise HTTPException(400, f"{note}; use a clear, front-facing photo")
+        cadet.source_pdf = str(manual_form.make_form(cadet, reason.strip()))
         s.add(cadet)
         s.commit()
         s.refresh(cadet)
         invalidate_galleries()
-        return {"note": note, "cadet": _cadet_card(cadet, s=s)}
+        return {"note": note, "cadet": _cadet_card(cadet, s=s), "form": f"/api/cadets/{cadet.id}/form"}
+
+
+@app.get("/api/cadets/{cadet_id}/form")
+def cadet_form(cadet_id: int):
+    with get_session() as s:
+        c = s.get(Cadet, cadet_id)
+        if not c or not c.source_pdf.lower().endswith(".pdf") or not Path(c.source_pdf).exists():
+            raise HTTPException(404, "No form for this cadet")
+        return FileResponse(c.source_pdf, filename=Path(c.source_pdf).name, media_type="application/pdf")
+
+
+@app.post("/api/batch/upload")
+def upload_batch(files: list[UploadFile] = File(...), batch_type: str = Form(...), school: str = Form(""),
+                 folder: str = Form("")):
+    """A folder of phone photos chosen with Browse: copied into data/batches/, then processed."""
+    if batch_type not in ("arrival", "departure"):
+        raise HTTPException(400, "batch_type must be arrival or departure")
+    label = re.sub(r"[^A-Za-z0-9_-]+", "_", folder or school or "photos").strip("_")[:40] or "photos"
+    dest = BATCH_DIR / f"{label}_{batch_type}_{datetime.now():%Y%m%d_%H%M%S}"
+    dest.mkdir(parents=True)
+    saved = 0
+    for f in files:
+        name = Path(f.filename or "").name
+        if Path(name).suffix.lower() in ingest_batch.IMAGE_EXT:
+            (dest / name).write_bytes(f.file.read())
+            saved += 1
+    if not saved:
+        dest.rmdir()
+        raise HTTPException(400, "No photos found in that folder (JPG, PNG or HEIC)")
+    result = ingest_batch.ingest_folder(dest, batch_type, school)
+    invalidate_galleries()
+    refresh_excel()
+    return result
 
 
 @app.post("/api/ingest/batch")
@@ -410,32 +522,41 @@ def export(kind: str):
     if kind == "excel":
         return {"path": str(excel.export())}
     if kind == "certificates":
-        return certificate.generate_all()
+        return generate_certificates()
     raise HTTPException(404)
+
+
+@app.post("/api/certificates/generate")
+def generate_certificates(signature: bool = False):
+    try:
+        return certificate.generate_all(signature)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
 
 
 @app.get("/api/certificates/candidates")
 def certificate_candidates(q: str = "", limit: int = 50):
-    """Cadets for the individual-certificate picker, those who have departed first."""
+    """Cadets for the individual-certificate picker, in order of arrival; not reported last."""
     with get_session() as s:
         query = select(Cadet, Attendance).join(Attendance, isouter=True)
         if q.strip():
             like = f"%{q.strip().upper()}%"
             query = query.where(Cadet.name.like(like) | Cadet.regimental_no.like(like) | Cadet.school.like(like))
-        query = query.order_by(Attendance.check_out_time.is_(None), Cadet.school, Cadet.name).limit(limit)
+        query = query.order_by(Attendance.check_in_time.is_(None), Attendance.check_in_time, Cadet.name).limit(limit)
         return [{"id": c.id, "name": c.name, "regimental_no": c.regimental_no, "school": c.school,
+                 "rank": certificate.rank_of(c), "manual_form": c.source_pdf.startswith(str(manual_form.FORM_DIR)),
                  "checked_in": _hm(a.check_in_time) if a else None,
                  "checked_out": _hm(a.check_out_time) if a else None,
-                 "ready": bool(a and a.status == "completed"),
+                 "ready": bool(a and a.check_in_time),
                  "conduct": (a.conduct if a else "") or CAMP["default_conduct"],
                  "serial_no": a.serial_no if a else "",
                  "signed": bool(a and a.signed_at)} for c, a in s.exec(query).all()]
 
 
 @app.get("/api/certificates/{cadet_id}/download")
-def certificate_one(cadet_id: int, conduct: str | None = None):
+def certificate_one(cadet_id: int, conduct: str | None = None, rank: str | None = None, signature: bool = False):
     try:
-        path, name = certificate.generate_one(cadet_id, conduct)
+        path, name = certificate.generate_one(cadet_id, conduct, rank, signature)
     except ValueError as e:
         raise HTTPException(409, str(e))
     return FileResponse(path, filename=name, media_type="application/pdf")

@@ -7,6 +7,7 @@ from openpyxl.utils import get_column_letter
 from sqlmodel import select
 
 from ..config import CAMP, OUTPUT_DIR
+from .certificate import rank_of
 from ..db import Cadet, Match, Photo, get_session
 from .common import fmt, roster
 
@@ -37,7 +38,7 @@ def export(path=OUTPUT_DIR / "attendance.xlsx"):
             v[0] += 1
             v[1] += bool(r.att.check_in_time)
             v[2] += bool(r.att.check_out_time)
-            v[3] += r.att.status == "completed"
+            v[3] += bool(r.att.check_in_time)       # certificates can be made from the day a cadet reports
         ws = wb.active
         ws.title = "Summary"
         totals = [sum(v[i] for v in summary.values()) for i in range(4)]
@@ -51,14 +52,15 @@ def export(path=OUTPUT_DIR / "attendance.xlsx"):
         for i, r in enumerate(rows, 1):
             c, a = r.cadet, r.att
             flag = " (file time)" if a.check_in_time_source == "file" else ""
-            att_rows.append([i, c.regimental_no, c.name, c.school, c.unit or CAMP["unit"], c.dob, c.gender, c.wing,
+            att_rows.append([i, c.regimental_no, rank_of(c), c.name, c.school, c.unit or CAMP["unit"], c.dob, c.gender, c.wing,
                              c.study_in, fmt(a.check_in_time) + flag, fmt(a.check_out_time),
-                             a.days_present, a.status, round(r.score, 3) if r.score else None,
+                             a.days_present, a.status, a.serial_no, round(r.score, 3) if r.score else None,
                              c.source_pdf.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]])
         _sheet(wb.create_sheet("Attendance"),
-               ["S.No", "Regt No", "Name", "School", "Unit", "DOB", "Gender", "Wing", "Class",
-                "Check-in", "Check-out", "Days", "Status", "Match score", "Source PDF"],
-               att_rows, {"Name": 28, "School": 40, "Check-in": 22, "Check-out": 22, "Regt No": 20})
+               ["S.No", "Regt No", "Rank", "Name", "School", "Unit", "DOB", "Gender", "Wing", "Class",
+                "Check-in", "Check-out", "Days", "Status", "Certificate serial", "Match score", "Source PDF"],
+               att_rows, {"Name": 28, "School": 40, "Check-in": 22, "Check-out": 22, "Regt No": 20,
+                          "Certificate serial": 20})
 
         exc = []
         for r in rows:

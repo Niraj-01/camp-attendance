@@ -290,6 +290,125 @@ def test_wrong_clock_is_not_recorded():
         s.rollback()
 
 
+def test_client_requests():
+    """Hand-added cadet with a form, rank, certificates from arrival, signature image, serial order,
+    photo folder upload and the previous camps list."""
+    from fastapi.testclient import TestClient
+    from backend import app as web
+    from backend.config import SIGNATURE_PATH
+    from backend.exports.certificate import SIGNATURE_BOX
+    from backend.exports.sign import STAMP_BOX_BELOW
+    client = TestClient(web.app)
+    group = faces.load_image(SAMPLES / "t1.jpg")
+    found = faces.detect(group)
+    jpg = lambda i: cv2.imencode(".jpg", faces.crop(group, found[i].bbox, pad=0.6))[1].tobytes()
+
+    # Add by hand with every detail; the rank must be one of the list.
+    details = {"name": "hand added", "father_name": "his father", "school": "hand school", "rank": "SGT",
+               "dob": "2010-05-04", "gender": "Male", "mobile": "98765 43210", "study_in": "9th",
+               "wing": "Junior Division", "reason": "Late enrolment: came on day 2"}
+    assert client.post("/api/cadets", data={**details, "rank": "MAJOR"},
+                       files={"image": ("a.jpg", jpg(0), "image/jpeg")}).status_code == 422
+    r = client.post("/api/cadets", data=details, files={"image": ("a.jpg", jpg(0), "image/jpeg")})
+    assert r.status_code == 200, r.text
+    cid, regt = r.json()["cadet"]["id"], r.json()["cadet"]["regimental_no"]
+    assert regt.startswith("MANUAL-")
+    form = client.get(r.json()["form"])
+    assert form.headers["content-type"] == "application/pdf"
+    text = pymupdf.open(stream=form.content)[0].get_text()
+    for expected in ("HAND ADDED", "HIS FATHER", "Rank: SGT", "04/05/2010", "9876543210", "Late enrolment"):
+        assert expected in text, expected
+    # Importing the master folder again reads the form back without losing anything.
+    ingest_master.ingest_folder()
+    with get_session() as s:
+        c = s.get(Cadet, cid)
+        assert (c.rank, c.father_name, c.wing, c.mobile, c.study_in) == ("SGT", "HIS FATHER", "Junior Division", "9876543210", "9th")
+
+    # A certificate on any day after arrival, with the cadet's own rank; none before arrival.
+    assert client.get(f"/api/certificates/{cid}/download").status_code == 409
+    other = client.post("/api/cadets", data={"name": "second hand", "father_name": "f", "school": "hand school"},
+                        files={"image": ("b.jpg", jpg(1), "image/jpeg")}).json()["cadet"]["id"]
+    with get_session() as s:      # the second cadet arrived first
+        s.add(Attendance(cadet_id=cid, check_in_time=datetime(2026, 10, 23, 9)))
+        s.add(Attendance(cadet_id=other, check_in_time=datetime(2026, 10, 22, 9)))
+        s.commit()
+    page = pymupdf.open(stream=client.get(f"/api/certificates/{cid}/download").content)[0]
+    assert "SGT" in page.get_text()
+    in_box = lambda page: [i for i in page.get_image_info() if pymupdf.Rect(SIGNATURE_BOX).contains(pymupdf.Rect(i["bbox"]))]
+    assert not in_box(page)
+    page = pymupdf.open(stream=client.get(f"/api/certificates/{cid}/download?rank=JUO").content)[0]
+    assert "JUO" in page.get_text()
+    assert client.get(f"/api/certificates/{cid}/download?rank=COL").status_code == 409
+
+    # Signature image: needed before printing it, white paper removed, placed above Camp Commandant/CO.
+    assert client.get(f"/api/certificates/{cid}/download?signature=true").status_code == 409
+    paper = np.full((300, 800, 3), 235, np.uint8)
+    cv2.putText(paper, "Signed", (60, 200), cv2.FONT_HERSHEY_SCRIPT_COMPLEX, 4, (120, 30, 20), 6)
+    r = client.post("/api/signature", files={"image": ("s.jpg", cv2.imencode(".jpg", paper)[1].tobytes(), "image/jpeg")})
+    assert r.status_code == 200, r.text
+    sig = Image.open(SIGNATURE_PATH)
+    assert sig.mode == "RGBA" and sig.getpixel((0, 0))[3] == 0 and sig.width < 800, "paper made see-through and trimmed"
+    blank = cv2.imencode(".jpg", np.full((100, 100, 3), 250, np.uint8))[1].tobytes()
+    assert client.post("/api/signature", files={"image": ("w.jpg", blank, "image/jpeg")}).status_code == 400
+    page = pymupdf.open(stream=client.get(f"/api/certificates/{cid}/download?signature=true").content)[0]
+    assert len(in_box(page)) == 1
+    with get_session() as s:
+        assert s.get(Attendance, cid).with_signature
+    sign.sign_all(_test_signer())
+    with get_session() as s:
+        signed = pymupdf.open(s.get(Attendance, cid).certificate_path)
+        widget = next(signed[0].widgets())
+        assert abs(widget.rect.y1 - (756 - STAMP_BOX_BELOW[1])) < 1, "DSC stamp sits below the signature image"
+    assert client.get(f"/api/certificates/{cid}/download?rank=CDT").status_code == 409, "signed: rank fixed"
+    assert client.delete("/api/signature").json()["ok"] and not SIGNATURE_PATH.exists()
+
+    # Generate all: the cadet who arrived first gets the lower new serial.
+    with get_session() as s:
+        s.add(Cadet(regimental_no="LATE1", name="LATE ARRIVAL"))
+        s.add(Cadet(regimental_no="EARLY1", name="EARLY ARRIVAL"))
+        s.commit()
+        late = s.exec(select(Cadet).where(Cadet.regimental_no == "LATE1")).one().id
+        early = s.exec(select(Cadet).where(Cadet.regimental_no == "EARLY1")).one().id
+        s.add(Attendance(cadet_id=late, check_in_time=datetime(2026, 10, 25, 9)))
+        s.add(Attendance(cadet_id=early, check_in_time=datetime(2026, 10, 21, 9)))
+        s.commit()
+    r = client.post("/api/certificates/generate").json()
+    assert r["generated"] >= 3 and "not_reported" in r
+    with get_session() as s:
+        serial = lambda i: int(s.get(Attendance, i).serial_no.rsplit("/", 1)[-1])
+        assert serial(early) < serial(late) and serial(other) < serial(late)
+    assert client.post("/api/certificates/generate?signature=true").status_code == 409
+    row = next(c for c in client.get("/api/certificates/candidates?q=HAND ADDED").json() if c["id"] == cid)
+    assert row["ready"] and row["rank"] == "JUO" and row["manual_form"]
+
+    # Settings: rank from the list only.
+    settings = client.get("/api/settings").json()
+    assert client.post("/api/settings", json={**settings, "default_rank": "MAJOR"}).status_code == 422
+
+    # Browse for a folder of photos: only the photos are kept, then matched.
+    r = client.post("/api/batch/upload", data={"batch_type": "arrival", "school": "", "folder": "Day 1 / phone"},
+                    files=[("files", ("p1.jpg", jpg(2), "image/jpeg")), ("files", ("notes.txt", b"x", "text/plain"))])
+    assert r.status_code == 200 and r.json()["photos"] == 1, r.text
+    assert any(d.name.startswith("Day_1_phone_arrival_") for d in BATCH_DIR.iterdir())
+    assert client.post("/api/batch/upload", data={"batch_type": "arrival"},
+                       files=[("files", ("notes.txt", b"x", "text/plain"))]).status_code == 400
+
+    # Reset: the old camp shows under Previous camps with its sheet and certificates.
+    assert client.post("/api/camp/new", json={"confirm": "NEW CAMP"}).status_code == 200
+    camps = client.get("/api/archives").json()
+    latest = camps[0]
+    assert latest["cadets"] >= 4 and latest["certificates"] >= 3 and latest["has_excel"], latest
+    xlsx = client.get(f"/api/archives/{latest['id']}/excel")
+    assert xlsx.status_code == 200 and xlsx.content[:2] == b"PK"
+    import io, zipfile, openpyxl
+    sheet = openpyxl.load_workbook(io.BytesIO(xlsx.content))["Attendance"]
+    head = [c.value for c in sheet[1]]
+    assert "Rank" in head and "Certificate serial" in head
+    certs = zipfile.ZipFile(io.BytesIO(client.get(f"/api/archives/{latest['id']}/certificates").content))
+    assert len(certs.namelist()) >= 3
+    assert client.get("/api/archives/..%2F..%2Fetc/excel").status_code == 404
+
+
 def _test_signer():
     """Self-signed certificate standing in for the CO's DSC."""
     from datetime import timedelta

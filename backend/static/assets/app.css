@@ -142,6 +142,45 @@ h4 { font:700 18px var(--display); color:var(--ink); margin:0 0 4px; letter-spac
 .cert-row select { width:auto; flex:0 1 140px; }
 @media (max-width:760px) { .cert-options { grid-template-columns:1fr; } }
 
+/* Option buttons: one choice from a short list (rank, gender, division...) */
+.chips { display:flex; flex-wrap:wrap; gap:8px; }
+.chips button { font:600 16px var(--body); min-height:44px; min-width:56px; padding:8px 14px; border:1px solid #c6c3b7; border-radius:8px; background:#fff; color:var(--ink); cursor:pointer; transition:background .12s,border-color .12s; }
+.chips button:hover { border-color:var(--navy); }
+.chips button[aria-pressed=true] { background:var(--navy); border-color:var(--navy); color:#fff; }
+.chips.rank button { font:700 18px var(--display); letter-spacing:.04em; min-width:64px; }
+.chips.tabs-like { display:grid; grid-template-columns:1fr 1fr; gap:0; border:1px solid #c6c3b7; border-radius:10px; overflow:hidden; }
+.chips.tabs-like button { border:0; border-radius:0; min-height:46px; }
+
+/* Add a cadet by hand */
+.add-cadet { display:grid; grid-template-columns:260px minmax(0,1fr); gap:26px; align-items:start; }
+.add-cadet h4 { margin:18px 0 8px; padding-bottom:4px; border-bottom:1px solid var(--line); color:var(--navy); }
+.add-cadet h4:first-child { margin-top:0; }
+.add-cadet .grid { align-items:start; }
+.req { color:var(--bad); }
+.hint { display:block; color:var(--muted); font-size:13px; margin-top:4px; }
+.photo-box { position:relative; margin:10px 0; aspect-ratio:3/4; background:#e8e5da; border-radius:10px; overflow:hidden; display:flex; align-items:center; justify-content:center; text-align:center; color:var(--muted); font-size:14px; }
+.photo-box > span { padding:18px; }
+.photo-box img, .photo-box video { width:100%; height:100%; object-fit:cover; display:block; }
+.photo-box video.mirror { transform:scaleX(-1); }
+.photo-box .guide { width:62%; }
+.add-cadet .btn-row .btn { flex:1 1 auto; }
+.form-actions { margin-top:22px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+@media (max-width:760px) { .add-cadet { grid-template-columns:1fr; } .photo-box { max-width:260px; } }
+
+/* Signature and earlier camps */
+.sig-box { min-height:110px; border:1px dashed #c6c3b7; border-radius:10px; display:flex; align-items:center; justify-content:center; padding:12px; margin:12px 0;
+  background:#fbfaf6 repeating-linear-gradient(45deg,transparent 0 10px,rgba(0,0,0,.025) 10px 20px); color:var(--muted); }
+.sig-box img { max-height:110px; max-width:100%; }
+.check { display:flex; gap:10px; align-items:flex-start; margin:0 0 12px; cursor:pointer; }
+.check input { width:22px; height:22px; margin:1px 0 0; flex:none; accent-color:var(--navy); }
+.check small { display:block; color:var(--muted); }
+.steps { margin:12px 0 0; padding-left:22px; }
+.steps > li { margin-bottom:16px; }
+.steps > li > p { color:var(--muted); margin:2px 0 10px; }
+.camp-row { display:flex; gap:14px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:12px 0; border-top:1px solid var(--line); }
+.camp-row b { display:block; }
+.camp-row small { display:block; color:var(--muted); }
+
 /* Capture desk */
 .desk { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:18px; align-items:start; }
 .seg { display:grid; grid-template-columns:1fr 1fr; border:1px solid #c6c3b7; border-radius:10px; overflow:hidden; margin-bottom:14px; }

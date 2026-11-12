@@ -13,6 +13,8 @@ CROP_DIR = DATA / "crops"             # face crops shown on the review screen
 CAPTURE_DIR = DATA / "captures"       # photos taken at the capture desk, one folder per day
 CERT_DIR = OUTPUT_DIR / "certificates"
 DB_PATH = DATA / "camp.db"
+SIGNATURE_PATH = DATA / "signature.png"   # the CO's signature, kept from camp to camp
+ARCHIVE_DIR = DATA / "archive"
 CERT_TEMPLATE = ROOT / "backend" / "templates" / "certificate_blank.pdf"
 MODEL_ROOT = os.environ.get("CAMP_MODELS", "~/.insightface")     # the installer ships its own copy
 
@@ -25,6 +27,9 @@ AUTO_ACCEPT = 0.45        # top-1 must be at least this
 AUTO_MARGIN = 0.08        # and beat top-2 by this much
 REVIEW_FLOOR = 0.25       # below this the face is treated as unknown
 MIN_FACE_PX = 40          # ignore detections narrower than this (background people)
+
+# Junior to senior, as printed on the certificate.
+RANKS = ["CDT", "L/CPL", "CPL", "SGT", "CQMS", "CSM", "JUO", "SUO"]
 
 CAMP = {
     "name": "Combined Annual Training Camp",

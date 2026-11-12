@@ -10,7 +10,7 @@ import pymupdf
 from sqlmodel import select
 
 from . import faces
-from .config import MASTER_DIR, PHOTO_DIR
+from .config import MASTER_DIR, PHOTO_DIR, RANKS
 from .db import Cadet, get_session, init_db, to_blob
 
 # Form label -> Cadet field. Labels are matched case-insensitively at the start of a line.
@@ -19,6 +19,7 @@ LABELS = {
     "enrollment number": "regimental_no",
     "enrolment number": "regimental_no",
     "full name": "name",
+    "rank:": "rank",          # forms made for cadets added by hand (manual_form.py)
     "father's name": "father_name",
     "fathers name": "father_name",
     "date of birth": "dob",
@@ -43,12 +44,17 @@ def parse_fields(text: str) -> dict:
         for label, field in LABELS.items():
             if field in out or not low.startswith(label):
                 continue
-            rest = line[len(label):].lstrip(" :-\t")
-            if not rest and i + 1 < len(lines):
+            raw = line[len(label):]
+            rest = raw.lstrip(" :-\t")
+            if not rest and "-" not in raw and i + 1 < len(lines):   # "Label: -" means blank
                 rest = lines[i + 1].lstrip(" :-\t")
                 if any(rest.lower().startswith(l) for l in LABELS):
                     rest = ""   # next line is another label, so this field is blank
             out[field] = rest.strip()
+    if out.get("rank", "").upper() not in RANKS:
+        out.pop("rank", None)
+    else:
+        out["rank"] = out["rank"].upper()
     m = UNIT_RE.search(text)
     out["unit"] = m.group(0).strip().upper() if m else ""    # blank follows the camp settings
     return out
