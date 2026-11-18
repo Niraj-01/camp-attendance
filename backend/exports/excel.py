@@ -42,9 +42,9 @@ def export(path=OUTPUT_DIR / "attendance.xlsx"):
         ws = wb.active
         ws.title = "Summary"
         totals = [sum(v[i] for v in summary.values()) for i in range(4)]
-        _sheet(ws, ["School", "Enrolled", "Reported", "Departed", "Eligible for certificate"],
+        _sheet(ws, ["School/College", "Enrolled", "Reported", "Departed", "Eligible for certificate"],
                [[k, *v] for k, v in sorted(summary.items())] + [["TOTAL", *totals]],
-               {"School": 45})
+               {"School/College": 45})
         for c in ws[ws.max_row]:
             c.font = Font(bold=True)
 
@@ -57,9 +57,9 @@ def export(path=OUTPUT_DIR / "attendance.xlsx"):
                              a.days_present, a.status, a.serial_no, round(r.score, 3) if r.score else None,
                              c.source_pdf.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]])
         _sheet(wb.create_sheet("Attendance"),
-               ["S.No", "Regt No", "Rank", "Name", "School", "Unit", "DOB", "Gender", "Wing", "Class",
+               ["S.No", "Regt No", "Rank", "Name", "School/College", "Unit", "DOB", "Gender", "Wing", "Class",
                 "Check-in", "Check-out", "Days", "Status", "Certificate serial", "Match score", "Source PDF"],
-               att_rows, {"Name": 28, "School": 40, "Check-in": 22, "Check-out": 22, "Regt No": 20,
+               att_rows, {"Name": 28, "School/College": 40, "Check-in": 22, "Check-out": 22, "Regt No": 20,
                           "Certificate serial": 20})
 
         exc = []
@@ -77,7 +77,7 @@ def export(path=OUTPUT_DIR / "attendance.xlsx"):
         for p in s.exec(select(Photo).where(Photo.warning != "")).all():
             exc.append(["photo warning: " + p.warning, "", "", p.school, p.file_path, ""])
         _sheet(wb.create_sheet("Exceptions"),
-               ["Issue", "Regt No", "Name", "School", "Photo file", "Score"], exc,
-               {"Issue": 30, "Name": 28, "School": 40, "Photo file": 50})
+               ["Issue", "Regt No", "Name", "School/College", "Photo file", "Score"], exc,
+               {"Issue": 30, "Name": 28, "School/College": 40, "Photo file": 50})
     wb.save(path)
     return path

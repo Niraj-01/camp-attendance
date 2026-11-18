@@ -27,7 +27,7 @@ def export(path=OUTPUT_DIR / "reported_cadets.docx"):
 
     for school, group in groupby(rows, key=lambda r: r.cadet.school):
         group = list(group)
-        doc.add_heading(school or "SCHOOL NOT SET", level=2)
+        doc.add_heading(school or "SCHOOL/COLLEGE NOT SET", level=2)
         t = doc.add_table(rows=1, cols=4)
         t.style = "Table Grid"
         for cell, text in zip(t.rows[0].cells, ("S.No", "Regt No", "Name", "Check-in time")):

@@ -23,11 +23,6 @@ os.environ["CAMP_DATA"] = str(RUN)
 os.environ["APP_PIN"] = "1234"
 
 import pymupdf  # noqa: E402
-from cryptography import x509  # noqa: E402
-from cryptography.hazmat.primitives import hashes, serialization  # noqa: E402
-from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: E402
-from cryptography.hazmat.primitives.serialization import pkcs12  # noqa: E402
-from cryptography.x509.oid import NameOID  # noqa: E402
 from docx import Document  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from openpyxl import load_workbook  # noqa: E402
@@ -274,27 +269,16 @@ with get_session() as s:
 print(f"  info  desk suggestions clicked (routine): {routine}, officer chose the cadet: {by_hand}")
 check(exceptions["confirmed by hand"] == by_hand and routine > 0, "routine desk clicks stay out of Exceptions")
 
-section("Certificates and signing")
+section("Certificates")
 t = time.time()
 g = client.post("/api/export/certificates").json()
 print(f"  {g['generated']} generated in {time.time() - t:.1f}s")
-key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "TEST CO")])
-cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
-        .serial_number(x509.random_serial_number()).not_valid_before(datetime.now() - timedelta(days=1))
-        .not_valid_after(datetime.now() + timedelta(days=30)).sign(key, hashes.SHA256()))
-pfx = RUN / "test.pfx"
-pfx.write_bytes(pkcs12.serialize_key_and_certificates(b"co", key, cert, None, serialization.BestAvailableEncryption(b"test")))
-t = time.time()
-r = client.post("/api/sign", json={"mode": "pfx", "path": str(pfx), "secret": "test"}).json()
-took = time.time() - t
-print(f"  {r['signed']} signed in {took:.1f}s, {len(r['failed'])} failed")
-check(r["signed"] == g["generated"] and not r["failed"], "every certificate signed")
 with get_session() as s:
-    atts = s.exec(select(Attendance).where(Attendance.signed_at != None)).all()  # noqa: E711
+    atts = s.exec(select(Attendance).where(Attendance.certificate_path != "")).all()
     serials = [a.serial_no for a in atts]
+check(len(atts) == g["generated"], "every reported cadet has a certificate", len(atts))
 check(len(set(serials)) == len(serials), "serial numbers unique")
-check(all(pymupdf.open(a.certificate_path).get_sigflags() > 0 for a in atts), "signatures present in the PDFs")
+check(all(Path(a.certificate_path).exists() for a in atts), "certificate PDFs on disk")
 
 section("Threshold check: arrival main faces, what each setting would have done")
 with get_session() as s:

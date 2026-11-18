@@ -19,7 +19,7 @@ from . import faces, ingest_batch, ingest_master, manual_form, new_camp
 from .config import (ARCHIVE_DIR, BATCH_DIR, CAMP, CAPTURE_DIR, MASTER_DIR, OUTPUT_DIR, RANKS, SIGNATURE_PATH,
                      save_camp)
 from .db import Attendance, Cadet, Match, Photo, get_session, init_db
-from .exports import certificate, excel, sign, word
+from .exports import certificate, excel, word
 from .exports import signature as signature_file
 from .matcher import Gallery
 
@@ -112,13 +112,6 @@ class ReviewReq(BaseModel):
     reviewed_by: str = ""
 
 
-class SignReq(BaseModel):
-    mode: str                   # token / pfx
-    path: str                   # PKCS#11 DLL or .pfx file
-    secret: str                 # token PIN or pfx password
-    token_label: str | None = None
-
-
 @app.get("/api/stats")
 def stats():
     with get_session() as s:
@@ -200,7 +193,7 @@ def set_settings(req: CampSettings):
             raise HTTPException(422, f"{label}: please choose a time")
     changed = any(values[k] != CAMP[k] for k in ON_CERTIFICATE)
     save_camp(values)
-    return {"camp": CAMP, **(certificate.discard_unsigned() if changed else {"cleared": 0, "signed": 0})}
+    return {"camp": CAMP, **(certificate.discard_certificates() if changed else {"cleared": 0})}
 
 
 class NewCampReq(BaseModel):
@@ -262,29 +255,29 @@ def signature_image():
 
 @app.post("/api/signature")
 def upload_signature(image: UploadFile = File(...)):
-    """Signature photographed or scanned on white paper: the paper is made see-through."""
+    """Signature as a PNG/JPG or a PDF (first page): the paper is made see-through."""
     try:
         signature_file.save(image.file.read(), SIGNATURE_PATH)
     except ValueError as e:
         raise HTTPException(400, str(e))
-    return {"ok": True, **certificate.discard_unsigned()}
+    return {"ok": True, **certificate.discard_certificates()}
 
 
 @app.delete("/api/signature")
 def delete_signature():
     SIGNATURE_PATH.unlink(missing_ok=True)
-    return {"ok": True, **certificate.discard_unsigned()}
+    return {"ok": True, **certificate.discard_certificates()}
 
 
 @app.get("/api/settings/preview")
-def certificate_preview(signature: bool = False):
-    """A sample certificate with the saved camp details. Nothing is recorded."""
+def certificate_preview(signature: bool | None = None):
+    """A sample certificate with the saved camp details (and the signature, if uploaded). Nothing is recorded."""
     sample = Cadet(regimental_no="MH2026SAMPLE0001", name="SAMPLE CADET NAME", father_name="SAMPLE FATHER NAME",
                    school="SAMPLE SCHOOL NAME")
     path = OUTPUT_DIR / "certificate_preview.pdf"
     serial = f"{CAMP['serial_prefix']}{int(CAMP['first_serial']):04d}"
     try:
-        certificate.render(sample, serial, CAMP["default_conduct"], path, signature=signature)
+        certificate.render(sample, serial, CAMP["default_conduct"], path, signature=certificate.use_signature(signature))
     except ValueError as e:
         raise HTTPException(409, str(e))
     return FileResponse(path, media_type="application/pdf", headers={"Cache-Control": "no-store"})
@@ -527,7 +520,7 @@ def export(kind: str):
 
 
 @app.post("/api/certificates/generate")
-def generate_certificates(signature: bool = False):
+def generate_certificates(signature: bool | None = None):
     try:
         return certificate.generate_all(signature)
     except ValueError as e:
@@ -549,12 +542,11 @@ def certificate_candidates(q: str = "", limit: int = 50):
                  "checked_out": _hm(a.check_out_time) if a else None,
                  "ready": bool(a and a.check_in_time),
                  "conduct": (a.conduct if a else "") or CAMP["default_conduct"],
-                 "serial_no": a.serial_no if a else "",
-                 "signed": bool(a and a.signed_at)} for c, a in s.exec(query).all()]
+                 "serial_no": a.serial_no if a else ""} for c, a in s.exec(query).all()]
 
 
 @app.get("/api/certificates/{cadet_id}/download")
-def certificate_one(cadet_id: int, conduct: str | None = None, rank: str | None = None, signature: bool = False):
+def certificate_one(cadet_id: int, conduct: str | None = None, rank: str | None = None, signature: bool | None = None):
     try:
         path, name = certificate.generate_one(cadet_id, conduct, rank, signature)
     except ValueError as e:
@@ -583,17 +575,6 @@ def download(kind: str):
     else:
         raise HTTPException(404)
     return FileResponse(path, filename=Path(path).name)
-
-
-@app.post("/api/sign")
-def sign_route(req: SignReq):
-    if req.mode == "pfx":
-        return sign.sign_all(sign.pkcs12_signer(req.path, req.secret), location=CAMP["place"])
-    session, signer = sign.open_token(req.path, req.secret, req.token_label)
-    try:
-        return sign.sign_all(signer, location=CAMP["place"])
-    finally:
-        session.close()
 
 
 @app.get("/files/crop/{match_id}")

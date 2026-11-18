@@ -104,8 +104,17 @@ def _next_serial(s: Session) -> str:
     return f"{CAMP['serial_prefix']}{n:04d}"
 
 
+def use_signature(signature: bool | None) -> bool:
+    """None means: print the uploaded signature if there is one."""
+    if signature is None:
+        return SIGNATURE_PATH.exists()
+    if signature and not SIGNATURE_PATH.exists():
+        raise ValueError("No signature image yet. Upload one in Camp settings, or generate without the signature.")
+    return signature
+
+
 def _make(s: Session, cadet: Cadet, att: Attendance, conduct: str | None = None, signature: bool = False) -> None:
-    """A cadet's number is assigned once and kept. Rendering again invalidates any signature."""
+    """A cadet's number is assigned once and kept."""
     if att.serial_no:
         att.serial_no = CAMP["serial_prefix"] + att.serial_no.rsplit("/", 1)[-1]
     else:
@@ -116,48 +125,41 @@ def _make(s: Session, cadet: Cadet, att: Attendance, conduct: str | None = None,
     att.with_signature = signature
     if old and old != att.certificate_path:
         Path(old).unlink(missing_ok=True)   # e.g. the cadet's name was corrected
-    att.signed_at = None
     s.add(att)
     s.commit()
 
 
-def discard_unsigned() -> dict:
-    """After the camp details change, so an out-of-date certificate can't be signed by mistake."""
-    cleared = signed = 0
+def discard_certificates() -> dict:
+    """After the camp details or signature change, so an out-of-date certificate isn't handed out."""
+    cleared = 0
     with get_session() as s:
         for att in s.exec(select(Attendance).where(Attendance.certificate_path != "")).all():
-            if att.signed_at:
-                signed += 1
-            else:
-                Path(att.certificate_path).unlink(missing_ok=True)
-                att.certificate_path = ""
-                s.add(att)
-                cleared += 1
+            Path(att.certificate_path).unlink(missing_ok=True)
+            att.certificate_path = ""
+            s.add(att)
+            cleared += 1
         s.commit()
-    return {"cleared": cleared, "signed": signed}
+    return {"cleared": cleared}
 
 
-def generate_all(signature: bool = False) -> dict:
-    """A certificate for every cadet who has reported, on any day of the camp; signed ones are left
-    untouched. New serial numbers go in order of arrival, then departure."""
-    if signature and not SIGNATURE_PATH.exists():
-        raise ValueError("No signature image yet. Upload one in Camp settings, or generate without the signature.")
-    made = already_signed = waiting = 0
+def generate_all(signature: bool | None = None) -> dict:
+    """A certificate for every cadet who has reported, on any day of the camp.
+    New serial numbers go in order of arrival, then departure."""
+    signature = use_signature(signature)
+    made = waiting = 0
     with get_session() as s:
         for cadet, att in s.exec(select(Cadet, Attendance).join(Attendance)
                                  .order_by(Attendance.check_in_time, Attendance.check_out_time, Cadet.name)).all():
             if not att.check_in_time:
                 waiting += 1
-            elif att.signed_at:
-                already_signed += 1
             else:
                 _make(s, cadet, att, signature=signature)
                 made += 1
-    return {"generated": made, "already_signed": already_signed, "not_reported": waiting}
+    return {"generated": made, "not_reported": waiting}
 
 
 def generate_one(cadet_id: int, conduct: str | None = None, rank: str | None = None,
-                 signature: bool = False) -> tuple[str, str]:
+                 signature: bool | None = None) -> tuple[str, str]:
     """Certificate for one cadet, any day after they report. Returns (path, download name).
     A rank given here is saved on the cadet. Raises ValueError with the reason."""
     if conduct and conduct not in CONDUCT:
@@ -171,14 +173,8 @@ def generate_one(cadet_id: int, conduct: str | None = None, rank: str | None = N
             raise ValueError("Cadet not found")
         if not att or not att.check_in_time:
             raise ValueError(f"{cadet.name} has not reported yet")
-        if att.signed_at:
-            if conduct and conduct != att.conduct:
-                raise ValueError(f"Already signed with conduct {att.conduct}; it cannot be changed")
-            if rank and rank != rank_of(cadet):
-                raise ValueError(f"Already signed with rank {rank_of(cadet)}; it cannot be changed")
-        else:
-            if rank:
-                cadet.rank = rank
-                s.add(cadet)
-            _make(s, cadet, att, conduct, signature)
+        if rank:
+            cadet.rank = rank
+            s.add(cadet)
+        _make(s, cadet, att, conduct, use_signature(signature))
         return att.certificate_path, file_name(cadet)

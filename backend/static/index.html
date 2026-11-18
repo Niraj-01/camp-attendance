@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Camp Attendance</title>
+<title>Camp Attendance &amp; Certificate Generation System</title>
 <link rel="icon" href="/assets/ncc-logo.png">
 <link rel="stylesheet" href="/assets/app.css">
 </head>
@@ -11,7 +11,7 @@
 <header class="bar">
   <div class="bar-in">
     <div class="crest"><img src="/assets/ncc-logo.png" alt="National Cadet Corps"></div>
-    <div class="brand"><h1>Camp Attendance</h1><small id="campLine"></small></div>
+    <div class="brand"><h1>Camp Attendance &amp; Certificate Generation System</h1><small id="campLine"></small></div>
     <nav class="tabs" aria-label="Sections">
       <button data-tab="overview" class="on">Overview</button>
       <button data-tab="review">Review <span class="count" id="pending" hidden></span></button>
@@ -33,10 +33,10 @@
     <div class="state" id="state"></div>
 
     <div class="card rise" id="schoolsCard" hidden>
-      <h3>School by school</h3>
+      <h3>School/College wise</h3>
       <div class="table-wrap" style="margin-top:10px">
         <table>
-          <thead><tr><th>School</th><th>Enrolled</th><th>Reported</th><th></th><th>Departed</th></tr></thead>
+          <thead><tr><th>School/College</th><th>Enrolled</th><th>Reported</th><th></th><th>Departed</th></tr></thead>
           <tbody id="schools"></tbody>
         </table>
       </div>
@@ -95,9 +95,9 @@
           <label class="f" style="margin-top:14px">Gender</label>
           <div class="chips" id="addGender" role="group" aria-label="Gender"></div>
 
-          <h4>School and NCC</h4>
+          <h4>School/College and NCC</h4>
           <div class="grid">
-            <div><label class="f" for="addSchool">School or college <span class="req">*</span></label><input id="addSchool" type="text" list="schoolList" autocomplete="off"><datalist id="schoolList"></datalist></div>
+            <div><label class="f" for="addSchool">School/College <span class="req">*</span></label><input id="addSchool" type="text" list="schoolList" autocomplete="off"><datalist id="schoolList"></datalist></div>
             <div><label class="f" for="addClass">Class</label><input id="addClass" type="text" autocomplete="off" placeholder="e.g. 9th"></div>
             <div><label class="f" for="addRegt">Regimental / Enrollment no.</label><input id="addRegt" type="text" autocomplete="off"><span class="hint">Leave blank if not known: a MANUAL number is given.</span></div>
             <div><label class="f" for="addUnit">Unit</label><input id="addUnit" type="text" autocomplete="off"><span class="hint">Leave blank for the camp's unit.</span></div>
@@ -124,7 +124,7 @@
       <div class="grid">
         <div><label class="f">Photos folder</label><label class="btn quiet upload" style="width:100%">Browse for folder…<input id="batchFiles" type="file" webkitdirectory multiple></label></div>
         <div><label class="f" for="batchType">These photos are</label><select id="batchType"><option value="arrival">Arrivals</option><option value="departure">Departures</option></select></div>
-        <div><label class="f" for="batchSchool">School</label><select id="batchSchool"></select></div>
+        <div><label class="f" for="batchSchool">School/College</label><select id="batchSchool"></select></div>
         <div><button class="btn" onclick="ingestBatch(this)">Process photos</button></div>
       </div>
       <p class="hint" id="batchHint">No folder chosen.</p>
@@ -155,7 +155,7 @@
       </div>
       <div class="card">
         <h3>Reported cadets roll</h3>
-        <p>Word file listing the cadets who reported, school by school, with totals.</p>
+        <p>Word file listing the cadets who reported, school/college wise, with totals.</p>
         <a class="btn" href="/api/download/word">Download Word</a>
       </div>
     </div>
@@ -166,27 +166,16 @@
         <div>
           <h4>All certificates</h4>
           <p id="certNote">Creates one certificate per reported cadet and downloads them as a zip. Each file is named after the cadet.</p>
-          <label class="check"><input type="checkbox" id="useSignature"><span>Print the signature image<small id="sigState">Leave unticked to sign the printed certificates by hand.</small></span></label>
+          <p class="sig-note" id="sigState"></p>
           <button class="btn large" onclick="makeCertificates(this)">Generate all certificates</button>
         </div>
         <div>
           <h4>One cadet</h4>
-          <label class="f" for="certSearch">Find a cadet by name, number or school</label>
+          <label class="f" for="certSearch">Find a cadet by name, number or school/college</label>
           <input id="certSearch" type="text" autocomplete="off" oninput="findCertCadets(this.value)">
           <div id="certList" class="cert-list"></div>
         </div>
       </div>
-    </div>
-    <div class="card">
-      <h3>Sign certificates</h3>
-      <p>Optional. Adds the CO's digital signature (DSC) to every generated certificate that is not signed yet. The USB token must be plugged into the camp computer. Not needed if you use the signature image or sign by hand.</p>
-      <div class="grid">
-        <div><label class="f" for="signMode">Sign with</label><select id="signMode"><option value="token">USB token</option><option value="pfx">.pfx file (testing only)</option></select></div>
-        <div><label class="f" for="signPath">Driver DLL or .pfx path</label><input id="signPath" type="text" placeholder="C:\Windows\System32\eps2003csp11.dll"></div>
-        <div><label class="f" for="signSecret">Token PIN or password</label><input id="signSecret" type="password" autocomplete="off"></div>
-        <div><button class="btn" onclick="signAll(this)">Sign all</button></div>
-      </div>
-      <div id="signResult"></div>
     </div>
   </section>
 
@@ -231,10 +220,10 @@
     </form>
     <div class="card" id="sigCard">
       <h3>Signature on certificates</h3>
-      <p>Sign on plain white paper in dark ink, then take a clear photo or scan it. The paper is removed automatically and the signature is placed above "Camp Commandant/CO". When generating certificates you choose whether to print it, so they can still be signed by hand.</p>
+      <p>Upload a clear PNG or PDF of the CO's signature (dark ink on white paper, or a transparent PNG). The background is removed automatically and the signature is placed above "Camp Commandant/CO" on every certificate. Remove it to sign the printed certificates by hand.</p>
       <div class="sig-box" id="sigBox">No signature uploaded</div>
       <div class="btn-row">
-        <label class="btn upload">Upload signature image<input id="sigFile" type="file" accept="image/*"></label>
+        <label class="btn upload">Upload signature (PNG or PDF)<input id="sigFile" type="file" accept="image/png,image/jpeg,application/pdf,.png,.jpg,.jpeg,.pdf"></label>
         <a class="btn quiet" id="sigPreview" href="/api/settings/preview?signature=1" target="_blank" rel="noopener" hidden>Preview on certificate</a>
         <button type="button" class="btn stop" id="sigRemove" hidden onclick="removeSignature(this)">Remove</button>
       </div>
@@ -332,9 +321,8 @@ async function saveSettings(ev) {
       const r = await postJSON('/api/settings', {...body, first_serial: Number(body.first_serial)});
       $('campLine').textContent = campLine(r.camp);
       const notes = [];
-      if (r.cleared) notes.push(`${plural(r.cleared, 'unsigned certificate')} removed because the details changed. Generate them again in Reports.`);
-      if (r.signed) notes.push(`${plural(r.signed, 'signed certificate')} kept with the old details.`);
-      show('settingsResult', `<b>Settings saved.</b> ${esc(notes.join(' '))}`, r.signed ? 'warn' : '');
+      if (r.cleared) notes.push(`${plural(r.cleared, 'certificate')} removed because the details changed. Generate them again in Reports.`);
+      show('settingsResult', `<b>Settings saved.</b> ${esc(notes.join(' '))}`);
       loadSettings();
     } catch (e) { show('settingsResult', esc(e.message), 'bad'); }
   });
@@ -344,7 +332,7 @@ async function startNewCamp(btn) {
   await working(btn, 'Starting…', async () => {
     try {
       const r = await postJSON('/api/camp/new', {confirm: $('newCampConfirm').value});
-      ['masterResult', 'certList', 'signResult', 'settingsResult'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
+      ['masterResult', 'certList', 'settingsResult'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
       $('newCampConfirm').value = '';
       loadArchives();
       await refresh();
@@ -376,11 +364,11 @@ async function refresh() {
 
   const schools = await getJSON('/api/schools/progress');
   $('schoolsCard').hidden = !schools.length;
-  $('schools').innerHTML = schools.map(r => `<tr><td>${esc(r.school || 'School not set')}</td><td class="n">${r.enrolled}</td><td class="n">${r.reported}</td>
+  $('schools').innerHTML = schools.map(r => `<tr><td>${esc(r.school || 'School/College not set')}</td><td class="n">${r.enrolled}</td><td class="n">${r.reported}</td>
     <td class="mini">${meter(r.reported, r.enrolled, 'in')}</td><td class="n">${r.departed}</td></tr>`).join('');
   const names = schools.map(r => r.school).filter(Boolean);
   const sel = $('batchSchool'), cur = sel.value;
-  sel.innerHTML = '<option value="">Search all schools</option>' + names.map(n => `<option>${esc(n)}</option>`).join('');
+  sel.innerHTML = '<option value="">Search all schools/colleges</option>' + names.map(n => `<option>${esc(n)}</option>`).join('');
   sel.value = cur;
   $('schoolList').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
 }
@@ -505,7 +493,7 @@ function clearAddForm() {
 }
 
 async function addCadet(btn) {
-  const missing = [['addName', 'full name'], ['addFather', "father's name"], ['addSchool', 'school']]
+  const missing = [['addName', 'full name'], ['addFather', "father's name"], ['addSchool', 'school/college']]
     .filter(([id]) => !$(id).value.trim()).map(([, l]) => l);
   if (!addPhoto) missing.push('photo');
   if (missing.length) return toast(`Please fill in: ${missing.join(', ')}.`, true);
@@ -536,7 +524,7 @@ let batchChosen = [], batchName = '';
 $('batchFiles').onchange = e => {
   batchChosen = [...e.target.files].filter(f => PHOTO_EXT.test(f.name));
   batchName = e.target.files[0]?.webkitRelativePath.split('/')[0] || '';
-  $('batchHint').textContent = batchChosen.length ? `${plural(batchChosen.length, 'photo')} in “${batchName}”. Choose the type and school, then Process photos.`
+  $('batchHint').textContent = batchChosen.length ? `${plural(batchChosen.length, 'photo')} in “${batchName}”. Choose the type and school/college, then Process photos.`
     : 'No photos found in that folder.';
 };
 async function ingestBatch(btn) {
@@ -565,12 +553,11 @@ async function ingestBatch(btn) {
 async function makeCertificates(btn) {
   await working(btn, 'Generating…', async () => {
     try {
-      const r = await postJSON('/api/certificates/generate?signature=' + $('useSignature').checked);
+      const r = await postJSON('/api/certificates/generate');
       const notes = [`${plural(r.generated, 'certificate')} generated`];
-      if (r.already_signed) notes.push(`${r.already_signed} already digitally signed and kept`);
-      if (r.not_reported) notes.push(`${plural(r.not_reported, 'cadet')} not reported yet`);
+            if (r.not_reported) notes.push(`${plural(r.not_reported, 'cadet')} not reported yet`);
       $('certNote').textContent = notes.join(', ') + '.';
-      if (r.generated || r.already_signed) location.href = '/api/download/certificates';
+      if (r.generated) location.href = '/api/download/certificates';
       else toast('No cadet has reported yet.', true);
       findCertCadets($('certSearch').value);
     } catch (e) { toast(e.message, true); }
@@ -587,43 +574,30 @@ function findCertCadets(q) {
       $('certList').innerHTML = list.length ? list.map(c => `
         <div class="cert-row">
           <div class="who-line"><b>${esc(c.name)}</b><small>${esc(c.regimental_no)} · ${esc(c.school)}${c.serial_no ? ` · No. ${esc(c.serial_no)}` : ''}</small>
-            ${c.signed ? '<span class="tag ok">Digitally signed</span>' : ''}${c.ready ? (c.checked_out ? '' : '<span class="tag">In camp</span>') : '<span class="tag warn">Not reported</span>'}
+            ${c.ready ? (c.checked_out ? '' : '<span class="tag">In camp</span>') : '<span class="tag warn">Not reported</span>'}
             ${c.manual_form ? `<a class="tag" href="/api/cadets/${c.id}/form" target="_blank" rel="noopener">Added by hand · form</a>` : ''}</div>
-          ${c.ready ? `<select aria-label="Rank for ${esc(c.name)}" id="rank${c.id}" ${c.signed ? 'disabled' : ''}>${rankOptions(c.rank)}</select>
-          <select aria-label="Conduct for ${esc(c.name)}" id="cond${c.id}" ${c.signed ? 'disabled' : ''}>${CONDUCTS.map(o => `<option ${o === c.conduct ? 'selected' : ''}>${o}</option>`).join('')}</select>
+          ${c.ready ? `<select aria-label="Rank for ${esc(c.name)}" id="rank${c.id}">${rankOptions(c.rank)}</select>
+          <select aria-label="Conduct for ${esc(c.name)}" id="cond${c.id}">${CONDUCTS.map(o => `<option ${o === c.conduct ? 'selected' : ''}>${o}</option>`).join('')}</select>
           <button class="btn" onclick="oneCertificate(${c.id})">Download</button>` : ''}
         </div>`).join('') : '<p style="color:var(--muted);margin-top:10px">No cadet found.</p>';
     } catch (e) { toast(e.message, true); }
   }, q ? 250 : 0);
 }
 function oneCertificate(id) {
-  const q = new URLSearchParams({conduct: $('cond' + id).value, rank: $('rank' + id).value, signature: $('useSignature').checked});
+  const q = new URLSearchParams({conduct: $('cond' + id).value, rank: $('rank' + id).value});
   location.href = `/api/certificates/${id}/download?${q}`;
   setTimeout(() => findCertCadets($('certSearch').value), 1500);
 }
-async function signAll(btn) {
-  if (!$('signPath').value.trim() || !$('signSecret').value) return toast('Enter the path and the PIN or password.', true);
-  await working(btn, 'Signing…', async () => {
-    try {
-      const r = await postJSON('/api/sign', {mode:$('signMode').value, path:$('signPath').value.trim(), secret:$('signSecret').value});
-      $('signSecret').value = '';
-      show('signResult', `<b>${plural(r.signed, 'certificate')} signed.</b>` + list(r.failed.map(f => `${f.file}: ${f.error}`)), r.failed.length ? 'warn' : '');
-    } catch (e) { show('signResult', esc(e.message), 'bad'); }
-  });
-}
-
 // ---- Signature image ----
 async function loadSignature() {
   const has = await fetch('/api/signature', {cache:'no-store'}).then(r => r.ok).catch(() => false);
   $('sigBox').innerHTML = has ? `<img src="/api/signature?t=${Date.now()}" alt="Signature">` : 'No signature uploaded';
   $('sigPreview').hidden = $('sigRemove').hidden = !has;
-  $('useSignature').disabled = !has;
-  if (!has) $('useSignature').checked = false;
-  $('sigState').textContent = has ? 'Leave unticked to sign the printed certificates by hand.'
-    : 'No signature image yet: upload one in Camp settings. Certificates are made without it.';
+  $('sigState').textContent = has ? 'The uploaded signature is printed above "Camp Commandant/CO" on every certificate.'
+    : 'No signature uploaded yet: upload one in Camp settings. Until then certificates are made without it, to sign by hand.';
 }
 function signatureNote(r) {
-  return r.cleared ? ` ${plural(r.cleared, 'unsigned certificate')} removed; generate them again in Reports.` : '';
+  return r.cleared ? ` ${plural(r.cleared, 'certificate')} removed; generate them again in Reports.` : '';
 }
 $('sigFile').onchange = async e => {
   const file = e.target.files[0];

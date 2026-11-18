@@ -70,7 +70,7 @@ class Attendance(SQLModel, table=True):
     serial_no: str = ""
     conduct: str = ""
     with_signature: bool = False        # the signature image is printed on the certificate
-    signed_at: Optional[NaiveDatetime] = None
+    signed_at: Optional[NaiveDatetime] = None    # unused: digital (DSC) signing was removed
 
     @property
     def days_present(self) -> int:

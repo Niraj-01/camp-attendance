@@ -13,12 +13,24 @@ PAPER = 185         # lighter than this is paper, not ink
 MAX_WIDTH = 900
 
 
+def _pdf_page(data: bytes) -> Image.Image:
+    """First page of a PDF, rendered at 300 dpi on white."""
+    import pymupdf
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        pix = doc[0].get_pixmap(dpi=300, alpha=False)
+        return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+
+
 def save(data: bytes, out: Path) -> None:
-    """Raises ValueError if the file is not an image or has no visible ink."""
+    """Raises ValueError if the file is not an image or PDF, or has no visible ink."""
     try:
-        img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+        img = _pdf_page(data) if data[:5] == b"%PDF-" else ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
     except Exception:
-        raise ValueError("Could not read that file. Use a JPG or PNG photo of the signature.")
+        raise ValueError("Could not read that file. Upload a clear PNG or PDF of the signature.")
+    if img.mode in ("RGBA", "LA", "P"):
+        # Transparent PNGs: put the ink on white so see-through areas count as paper.
+        rgba = img.convert("RGBA")
+        img = Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba).convert("RGB")
     rgba = img.convert("RGBA")
     gray = img.convert("L")
     # Darker ink is more solid; paper and its shadows fade out.

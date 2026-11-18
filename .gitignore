@@ -6,3 +6,4 @@ demo_data/
 test_data/
 build/
 dist/
+.DS_Store

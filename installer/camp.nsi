@@ -4,12 +4,24 @@ Unicode true
 !include "LogicLib.nsh"
 !include "x64.nsh"
 !include "WinVer.nsh"
+!include "publisher.nsh"
 
 Name "Camp Attendance"
 OutFile "..\dist\CampAttendance-Setup.exe"
 InstallDir "C:\CampAttendance"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
+BrandingText "Camp Attendance ${APP_VERSION} by ${PUBLISHER}"
+
+; Shown in the setup .exe's Properties > Details.
+VIProductVersion "${APP_VERSION}.0"
+VIAddVersionKey "ProductName" "Camp Attendance"
+VIAddVersionKey "ProductVersion" "${APP_VERSION}"
+VIAddVersionKey "FileVersion" "${APP_VERSION}"
+VIAddVersionKey "FileDescription" "Camp Attendance setup"
+VIAddVersionKey "CompanyName" "${PUBLISHER}"
+VIAddVersionKey "LegalCopyright" "(c) ${COPYRIGHT_YEAR} ${PUBLISHER}"
+VIAddVersionKey "Comments" "Contact: ${PUBLISHER_EMAIL}, ${PUBLISHER_PHONE}"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CampAttendance"
 
 !define MUI_ICON "..\build\camp.ico"
@@ -77,7 +89,7 @@ Section "Install"
   SetOutPath "$INSTDIR\app"
   nsExec::Exec '"$INSTDIR\python\python.exe" -m compileall -q "$INSTDIR\packages" "$INSTDIR\app"'
   Pop $0
-  nsExec::Exec '"$INSTDIR\python\python.exe" -c "import cv2, onnxruntime, pymupdf, insightface, pyhanko, fastapi"'
+  nsExec::Exec '"$INSTDIR\python\python.exe" -c "import cv2, onnxruntime, pymupdf, insightface, fastapi"'
   Pop $0
   ${If} $0 != 0
     MessageBox MB_ICONEXCLAMATION "Camp Attendance installed, but a part of it did not load on this laptop (code $0). Open Check this laptop from the Start menu and send a photo of the window to the developer."
@@ -88,6 +100,7 @@ Section "Install"
   CreateDirectory "$SMPROGRAMS\Camp Attendance"
   CreateShortcut "$SMPROGRAMS\Camp Attendance\Camp Attendance.lnk" "$INSTDIR\Camp Attendance.bat" "" "$INSTDIR\camp.ico"
   CreateShortcut "$SMPROGRAMS\Camp Attendance\Check this laptop.lnk" "$INSTDIR\Check Laptop.bat" "" "$INSTDIR\camp.ico"
+  CreateShortcut "$SMPROGRAMS\Camp Attendance\User Manual.lnk" "$INSTDIR\User Manual.html"
   CreateShortcut "$SMPROGRAMS\Camp Attendance\Camp data folder (back this up).lnk" "$INSTDIR\data" "" "$INSTDIR\camp.ico"
   CreateShortcut "$SMPROGRAMS\Camp Attendance\Uninstall.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\camp.ico"
 
@@ -95,6 +108,14 @@ Section "Install"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "Camp Attendance"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\camp.ico"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "${APP_VERSION}"
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "Publisher" "${PUBLISHER}"
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "Contact" "${PUBLISHER_EMAIL}"
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "HelpTelephone" "${PUBLISHER_PHONE}"
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
+  !if "${PUBLISHER_URL}" != ""
+    WriteRegStr HKLM "${UNINSTALL_KEY}" "URLInfoAbout" "${PUBLISHER_URL}"
+  !endif
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoRepair" 1
 SectionEnd
@@ -110,6 +131,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\models"
   Delete "$INSTDIR\Camp Attendance.bat"
   Delete "$INSTDIR\Check Laptop.bat"
+  Delete "$INSTDIR\User Manual.html"
   Delete "$INSTDIR\camp.ico"
   Delete "$INSTDIR\Uninstall.exe"
   DeleteRegKey HKLM "${UNINSTALL_KEY}"

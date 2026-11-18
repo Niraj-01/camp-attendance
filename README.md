@@ -13,7 +13,7 @@ short_description: Face-matched check-in for NCC camps (demo data only)
 
 Offline tool for an NCC camp. It matches phone photos of arriving and departing cadets
 to the photos in their NIS application PDFs, then exports a Word roll, an Excel attendance
-sheet and certificates signed with the CO's DSC. Everything runs locally on one laptop.
+sheet and certificates carrying the CO's uploaded signature. Everything runs locally on one laptop.
 
 ## Hosted demo
 
@@ -38,8 +38,8 @@ installs to `C:\CampAttendance`. Reinstalling or uninstalling leaves the `data` 
 
 Fill in the **Camp settings** tab: name, number, unit, place, dates, times, certificate date,
 serial prefix, first serial, rank and default conduct. Use **Preview certificate** to check them.
-They are saved in `data/camp_settings.json`. Changing them removes unsigned certificates, so
-generate those again; signed ones keep their old details. **Start new camp**, on the same tab, moves
+They are saved in `data/camp_settings.json`. Changing them removes generated certificates, so
+generate those again. **Start new camp**, on the same tab, moves
 the list, attendance and files into `data/archive/` so all counts return to 0. The battalion name and printed sentences
 are part of the design: a new design PDF goes through `tools/prepare_certificate_template.py`.
 
@@ -53,7 +53,8 @@ are part of the design: a new design PDF goes through `tools/prepare_certificate
    search by name, or mark it as not in the master list or not a cadet.
 4. **Departure**: same as arrival with *departure*. The cadet's arrival photo is the reference,
    so this is phone-vs-phone matching.
-5. **Export** tab: Word roll, Excel sheet, certificates, then **Sign all** with the USB token.
+5. **Reports** tab: Word roll, Excel sheet and certificates. Upload the CO's signature (PNG or PDF) once in
+   **Camp settings** and it is printed on every certificate above "Camp Commandant/CO".
 
 CLI equivalents:
 
@@ -96,7 +97,6 @@ data/                   master/, batches/, outputs/, camp.db (gitignored)
 ## Pending on camp inputs
 
 - `backend/ingest_master.py` `LABELS`: confirm against a real NIS PDF (`--dump`).
-- Token driver DLL path (see `exports/sign.py`); test with the real token before camp.
 - Regt No. is the Enrollment Number for now.
 
 Licence: InsightFace pretrained weights are for non-commercial use.

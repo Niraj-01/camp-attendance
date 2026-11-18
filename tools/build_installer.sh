@@ -8,6 +8,13 @@ MODELS="$HOME/.insightface/models/buffalo_l"
 STAGE=build/stage
 CACHE=build/cache
 
+# Publisher details live in installer/publisher.nsh; refuse to build until they are filled in.
+if grep -q "\"CHANGE_ME" installer/publisher.nsh; then
+    echo "Fill in your details in installer/publisher.nsh first (every CHANGE_ME)." >&2
+    exit 1
+fi
+pub() { sed -n "s/^!define $1 *\"\([^\"]*\)\".*/\1/p" installer/publisher.nsh; }
+
 mkdir -p "$CACHE" dist
 rm -rf "$STAGE"
 mkdir -p "$STAGE/python" "$STAGE/app/tools" "$STAGE/models/models/buffalo_l"
@@ -26,6 +33,10 @@ printf 'python314.zip\r\n.\r\n..\\packages\r\n..\\app\r\nimport site\r\n' > "$ST
 
 cp -R backend tests README.md "$STAGE/app/"
 cp tools/check_laptop.py "$STAGE/app/tools/"
+# The manual ships with the app, with the publisher's contact details filled in.
+sed -e "s|{{PUBLISHER}}|$(pub PUBLISHER)|g" -e "s|{{PUBLISHER_EMAIL}}|$(pub PUBLISHER_EMAIL)|g" \
+    -e "s|{{PUBLISHER_PHONE}}|$(pub PUBLISHER_PHONE)|g" -e "s|{{APP_VERSION}}|$(pub APP_VERSION)|g" \
+    docs/User-Manual.html > "$STAGE/User Manual.html"
 find "$STAGE/app" -name __pycache__ -type d -prune -exec rm -rf {} +
 
 # The app only uses detection and recognition, and insightface would load every model in the folder.

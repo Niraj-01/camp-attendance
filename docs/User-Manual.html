@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camp Attendance &amp; Certificate Generation System Manual</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1b2330; --muted: #5a6577; --line: #d9dee6;
+    --accent: #1f3864; --soft: #eef2f8; --warn-bg: #fff6e0; --warn-line: #e8b94a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12161d; --fg: #e5e9f0; --muted: #9aa5b5; --line: #2c3442;
+      --accent: #8fb0e8; --soft: #1b2230; --warn-bg: #2b2414; --warn-line: #a8842f;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12161d; --fg: #e5e9f0; --muted: #9aa5b5; --line: #2c3442;
+    --accent: #8fb0e8; --soft: #1b2230; --warn-bg: #2b2414; --warn-line: #a8842f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 30px; margin: 0 0 4px; color: var(--accent); }
+  h2 { font-size: 22px; margin: 44px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--line); color: var(--accent); }
+  h3 { font-size: 17px; margin: 26px 0 6px; }
+  p, li { max-width: 72ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  nav.toc { background: var(--soft); border-radius: 8px; padding: 14px 20px; }
+  nav.toc ol { margin: 6px 0 0; padding-left: 20px; columns: 2; column-gap: 32px; }
+  nav.toc a { color: var(--fg); }
+  a { color: var(--accent); }
+  .note { background: var(--warn-bg); border-left: 4px solid var(--warn-line); padding: 10px 14px; border-radius: 4px; margin: 14px 0; }
+  .tip { background: var(--soft); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 4px; margin: 14px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  th { background: var(--soft); }
+  .tw { overflow-x: auto; }
+  kbd, code { font-family: Consolas, ui-monospace, monospace; font-size: 14px; background: var(--soft);
+              border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+  b.ui { font-weight: 600; color: var(--accent); }
+  footer { margin-top: 56px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+  @media (max-width: 600px) { nav.toc ol { columns: 1; } h1 { font-size: 25px; } }
+  @media print {
+    :root { --bg: #fff; --fg: #000; --muted: #444; --accent: #1f3864; --soft: #f1f3f6; }
+    main { max-width: none; padding: 0; }
+    h2 { break-before: auto; break-after: avoid; }
+    h3 { break-after: avoid; }
+    .note, .tip, table { break-inside: avoid; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Camp Attendance &amp; Certificate Generation System: User Manual</h1>
+<p class="sub">Face-matched check-in, attendance reports and certificates for an NCC camp. Runs on one Windows laptop with no internet.</p>
+
+<nav class="toc" aria-label="Contents">
+  <b>Contents</b>
+  <ol>
+    <li><a href="#what">What the app does</a></li>
+    <li><a href="#install">Installing</a></li>
+    <li><a href="#start">Starting and closing</a></li>
+    <li><a href="#screens">The screens</a></li>
+    <li><a href="#settings">Before camp: settings</a></li>
+    <li><a href="#master">Before camp: master list</a></li>
+    <li><a href="#capture">Camp day: Capture Desk</a></li>
+    <li><a href="#batch">Camp day: phone photo folders</a></li>
+    <li><a href="#review">Review</a></li>
+    <li><a href="#reports">Reports</a></li>
+    <li><a href="#certs">Certificates</a></li>
+    <li><a href="#reset">After camp: reset and backups</a></li>
+    <li><a href="#trouble">Troubleshooting</a></li>
+    <li><a href="#contact">Support</a></li>
+  </ol>
+</nav>
+
+<h2 id="what">1. What the app does</h2>
+<p>Each cadet's NIS application PDF holds a photo. The app reads every PDF, keeps each cadet's details and face, and then recognises cadets in photos taken when they arrive and leave. Staff confirm the matches, and the app keeps check-in and check-out times. From that record it produces:</p>
+<ul>
+  <li>an <b>Excel attendance sheet</b> with Summary, Attendance and Exceptions sheets,</li>
+  <li>a <b>Word roll</b> of reported cadets, school/college wise,</li>
+  <li><b>certificates</b> as PDFs, with the CO's uploaded signature printed on them.</li>
+</ul>
+<p>All data stays on the laptop in <code>C:\CampAttendance\data</code>.</p>
+
+<h2 id="install">2. Installing</h2>
+<h3>What the laptop needs</h3>
+<ul>
+  <li>64-bit Windows 10 or 11</li>
+  <li>At least 5 GB of free disk space</li>
+  <li>A webcam, or a phone to take photos (for the Capture Desk)</li>
+  <li>A clear PNG or PDF of the CO's signature</li>
+</ul>
+
+<h3>Steps</h3>
+<ol>
+  <li>Copy <code>CampAttendance-Setup.exe</code> to the laptop with a pen drive or any other method.</li>
+  <li>Double-click it. When Windows asks <i>"Do you want to allow this app to make changes?"</i>, click <b>Yes</b>.<br>
+      If a blue <i>"Windows protected your PC"</i> box appears, click <b>More info</b> and then <b>Run anyway</b>.</li>
+  <li>Wait for the progress bar to finish. It installs to <code>C:\CampAttendance</code>, along with the Microsoft Visual C++ runtime. You don't need internet or Python.</li>
+  <li>The app opens in your browser when setup finishes.</li>
+</ol>
+
+<h3>What gets installed</h3>
+<div class="tw"><table>
+  <tr><th>Shortcut</th><th>Where</th><th>Use</th></tr>
+  <tr><td>Camp Attendance</td><td>Desktop and Start menu</td><td>Starts the app</td></tr>
+  <tr><td>Check this laptop</td><td>Start menu → Camp Attendance</td><td>Tests that the laptop can run the camp, using made-up data</td></tr>
+  <tr><td>Camp data folder (back this up)</td><td>Start menu → Camp Attendance</td><td>Opens the folder holding all camp data</td></tr>
+  <tr><td>User Manual</td><td>Start menu → Camp Attendance</td><td>This document</td></tr>
+  <tr><td>Uninstall</td><td>Start menu → Camp Attendance</td><td>Removes the app</td></tr>
+</table></div>
+
+<div class="tip"><b>Run "Check this laptop" once after installing,</b> before camp day. It reads test forms, matches faces and builds Excel, Word and certificate files without touching real data. Each line should say <b>PASS</b>. If something fails, take a photo of the window and send it to the developer. It cannot test the webcam, so try that in the app itself.</div>
+
+<h3>Updating and uninstalling</h3>
+<ul>
+  <li><b>To update</b>, close the app's black window, then run the new <code>CampAttendance-Setup.exe</code>. It replaces the program files and leaves the <code>data</code> folder alone, so attendance and certificates are kept.</li>
+  <li><b>To uninstall</b>, use Start menu → Camp Attendance → Uninstall, or Windows Settings → Apps. The <code>data</code> folder is also kept in this case. Delete it by hand only after taking a backup.</li>
+</ul>
+
+<h2 id="start">3. Starting and closing</h2>
+<ol>
+  <li>Double-click <b>Camp Attendance</b> on the desktop.</li>
+  <li>A black window titled <i>"Camp Attendance – keep this window open while using the app"</i> appears, and then the browser opens at <code>http://localhost:8000</code>.</li>
+  <li>Keep the black window open while you work. You can minimise it.</li>
+  <li>When you are done, close the browser tab and then the black window.</li>
+</ol>
+<div class="note">If you close the black window, the app stops and the page stops responding. Double-click the desktop icon again to restart it. Nothing is lost, because every confirmation is saved as soon as it is made.</div>
+
+<h2 id="screens">4. The screens</h2>
+<p>The top bar shows the camp name and has these tabs:</p>
+<div class="tw"><table>
+  <tr><th>Tab</th><th>What it is for</th></tr>
+  <tr><td><b class="ui">Overview</b></td><td>Parade state counts, progress school/college wise, importing the master list, adding a cadet by hand, and processing folders of phone photos.</td></tr>
+  <tr><td><b class="ui">Review</b></td><td>Faces the app could not settle on its own. The red number shows how many are waiting.</td></tr>
+  <tr><td><b class="ui">Reports</b></td><td>Excel sheet, Word roll, certificates.</td></tr>
+  <tr><td><b class="ui">Camp settings</b></td><td>Camp details, certificate details, the signature image, resetting for a new camp, and previous camps.</td></tr>
+  <tr><td><b class="ui">Capture Desk →</b></td><td>A separate page for marking cadets one at a time with the webcam or a photo.</td></tr>
+</table></div>
+
+<h2 id="settings">5. Before camp: Camp settings</h2>
+<p>Open <b class="ui">Camp settings</b> and fill in every field. These details appear on the certificates, the Word roll and at the top of every page.</p>
+<div class="tw"><table>
+  <tr><th>Section</th><th>Fields</th></tr>
+  <tr><td>The camp</td><td>Camp name, camp number, unit, place</td></tr>
+  <tr><td>Dates and times</td><td>First day, last day, and optionally the reporting and departure times</td></tr>
+  <tr><td>Certificate details</td><td>Date on the certificate (leave blank to use the last day), serial prefix (for example <code>18/2026-27/</code>), first serial number, default rank, default conduct (Satisfactory / Good / Very Good / Exemplary)</td></tr>
+</table></div>
+<p>Click <b class="ui">Save settings</b>, then use <b class="ui">Preview certificate</b> to check how they look.</p>
+<div class="note">Changing settings removes certificates already generated, so generate them again afterwards.</div>
+
+<h3>Signature</h3>
+<ol>
+  <li>The CO signs on plain white paper in dark ink.</li>
+  <li>Scan it or take a clear photo, and save it as a PNG or PDF (a transparent PNG also works).</li>
+  <li>Under <b class="ui">Signature on certificates</b>, click <b class="ui">Upload signature (PNG or PDF)</b>. The app removes the paper background automatically.</li>
+  <li>Click <b class="ui">Preview on certificate</b> to check where it is placed, above "Camp Commandant/CO".</li>
+</ol>
+<p>Once uploaded, the signature is printed on every certificate. It is kept from camp to camp. Click <b class="ui">Remove</b> to delete it and sign printed certificates by hand instead.</p>
+
+<h2 id="master">6. Before camp: the master list</h2>
+<p>The master list is the set of cadets expected at camp, read from their application PDFs.</p>
+<h3>Import the PDFs</h3>
+<ol>
+  <li>On <b class="ui">Overview</b> → <b>Master list</b>, click <b>Choose PDFs, or drop them here</b> and select the forms. You can select many at once, or click <b class="ui">Browse for a whole folder…</b>.</li>
+  <li>Click <b class="ui">Upload and read forms</b>.</li>
+  <li>Read the result. Any <b>problems</b> listed are forms with no photo, or a photo too small to match. Fix those forms, or add those cadets by hand.</li>
+</ol>
+<p>The PDFs can also be copied into <code>C:\CampAttendance\data\master</code> and imported with <b>Or type a folder path on this computer</b> → <b class="ui">Import folder</b>. Importing the same forms again is safe.</p>
+
+<h3>Add a cadet by hand</h3>
+<p>Use this for a cadet with no application PDF, or one whose form photo is unusable.</p>
+<ol>
+  <li>Under <b>Add a cadet by hand</b>, give a photo: <b class="ui">Choose a photo or screenshot</b>, or <b class="ui">Take photo</b> with the webcam (<b class="ui">Switch camera</b> if there is more than one).</li>
+  <li>Fill in full name, father's name and school/college (all required), and any of date of birth, mobile, class, regimental/enrollment number, unit, gender and division.<br>
+      If the regimental number is not known, leave it blank and a <code>MANUAL</code> number is given. If unit is blank, the camp's unit is used.</li>
+  <li>Click <b class="ui">Add cadet and make form</b>. The app creates a one-page details form for the cadet, so their record is complete like everyone else's.</li>
+</ol>
+
+<h2 id="capture">7. Camp day: the Capture Desk</h2>
+<p>This is the main way to mark cadets as they arrive or leave. Click <b class="ui">Capture Desk →</b> at the top right.</p>
+<ol>
+  <li>Choose <b>ARRIVAL</b> or <b>DEPARTURE</b>.</li>
+  <li>Choose the cadet's <b>School/College</b>. The app searches that school/college first, which makes matching faster and more accurate.</li>
+  <li>The first time, allow the browser to use the camera.</li>
+  <li>With the cadet facing the camera, press <b class="ui">Capture</b> or the <kbd>Space</kbd> key. You can also upload a photo from a phone.</li>
+  <li>The app shows the best match next to the form photo:
+    <ul>
+      <li>If it is correct, click <b class="ui">✓ Mark ARRIVAL / DEPARTURE</b> or press <kbd>Enter</kbd>.</li>
+      <li>If it is wrong, click <b class="ui">Not this cadet</b> to see other likely cadets, or search by name or number.</li>
+      <li><b class="ui">Flag: not in master list</b> marks a real cadet who is not on the list. These appear in the Exceptions sheet.</li>
+      <li><b class="ui">Ignore: not a cadet</b> is for a parent, staff member or passer-by.</li>
+    </ul>
+  </li>
+</ol>
+<p>Nothing is recorded until you confirm. <b>Marked at this desk</b> lists everyone you have marked. Photos are kept in <code>data\captures</code>, one folder per day.</p>
+<div class="tip">For good matches, have one cadet at a time face the camera in good light, without a cap or mask. Group photos work too: every face in the photo is matched.</div>
+
+<h2 id="batch">8. Camp day: folders of phone photos</h2>
+<p>Use this when a school's or college's photos were taken on a phone in bulk.</p>
+<ol>
+  <li>Copy the <b>original</b> photos to the laptop over USB. Don't send them through WhatsApp, which shrinks them and removes the time they were taken.</li>
+  <li>On <b class="ui">Overview</b> → <b>Process a folder of photos</b>, click <b class="ui">Browse for folder…</b>.</li>
+  <li>Choose <b>Arrivals</b> or <b>Departures</b>, and the school/college.</li>
+  <li>Click <b class="ui">Process photos</b>.</li>
+</ol>
+<p>Confident matches from the same school/college are accepted automatically. Everything else goes to <b class="ui">Review</b>.</p>
+
+<h3>How matching and times work</h3>
+<ul>
+  <li>For <b>arrivals</b>, faces are compared with the photos in the application forms.</li>
+  <li>For <b>departures</b>, faces are compared with each cadet's arrival photo, which is a better comparison because both are phone photos.</li>
+  <li>If a cadet is marked more than once, the <b>earliest arrival</b> and the <b>latest departure</b> are kept.</li>
+  <li>The time comes from when the photo was taken. If the photo has no such time, the file's time is used, and the Excel sheet shows "(file time)" next to it.</li>
+</ul>
+
+<h2 id="review">9. Review</h2>
+<p>The <b class="ui">Review</b> tab lists every face the app was not sure about.</p>
+<ol>
+  <li>Type your name in <b>Reviewing officer</b>. It is saved with each decision.</li>
+  <li>For each face, click the right cadet among the suggestions, or search by name or number under <i>Someone else?</i></li>
+  <li>Otherwise, click <b class="ui">Not in master list</b> for a real cadet missing from the list, or <b class="ui">Not a cadet</b> to discard the face.</li>
+</ol>
+<p>Clear the review queue before printing final reports. When nothing is waiting, the tab shows <i>All clear</i>.</p>
+
+<h2 id="reports">10. Reports</h2>
+<p>Reports are always built from the latest attendance, so download them again after more cadets are marked.</p>
+<div class="tw"><table>
+  <tr><th>Report</th><th>Contents</th></tr>
+  <tr><td><b class="ui">Download Excel</b></td><td><b>Summary</b> (enrolled, reported, departed and certificate-eligible counts per school/college), <b>Attendance</b> (every cadet's details, check-in and check-out time, days, status and certificate serial), and <b>Exceptions</b> (cadets who didn't complete camp, unmatched faces, faces flagged as not in the master list, faces still pending review, and photo warnings)</td></tr>
+  <tr><td><b class="ui">Download Word</b></td><td>The roll of reported cadets, school/college wise, with totals</td></tr>
+</table></div>
+<div class="note">If <code>attendance.xlsx</code> is open in Excel, the app can't update it. Close Excel and the next confirmation updates it. Nothing is lost, because the record is kept in the app's database.</div>
+
+<h2 id="certs">11. Certificates</h2>
+<p>A cadet can get a certificate on any day after reporting. Serial numbers are given in order of arrival.</p>
+<h3>All certificates at once</h3>
+<ol>
+  <li>On <b class="ui">Reports</b>, click <b class="ui">Generate all certificates</b>. A zip downloads with one PDF per reported cadet, each named after the cadet.</li>
+</ol>
+<h3>One cadet</h3>
+<ol>
+  <li>Under <b>One cadet</b>, search by name, number or school/college.</li>
+  <li>Change the cadet's <b>rank</b> and <b>conduct</b> if needed. The defaults come from Camp settings.</li>
+  <li>Click <b class="ui">Download</b>.</li>
+</ol>
+<p>Tags show each cadet's status: <i>In camp</i>, <i>Not reported</i>, or <i>Added by hand · form</i>.</p>
+
+<h2 id="reset">12. After camp: reset and backups</h2>
+<h3>Back up</h3>
+<p>Everything is in <code>C:\CampAttendance\data</code>. Open it from Start menu → Camp Attendance → <b>Camp data folder (back this up)</b> and copy the whole folder to a pen drive regularly, at least at the end of each camp day.</p>
+
+<h3>Start a new camp</h3>
+<ol>
+  <li>Open <b class="ui">Camp settings</b> → <b>Reset camp</b>. The <b class="ui">Reset camp</b> button on Overview also leads here.</li>
+  <li>Download the <b>Attendance sheet (Excel)</b> and the <b>Certificates (zip)</b>.</li>
+  <li>Type <code>NEW CAMP</code> in the box and click <b class="ui">Back up and reset camp</b>.</li>
+  <li>Update the camp settings for the new camp.</li>
+</ol>
+<p>The cadet list, attendance, photos, reports and certificates are <b>moved</b> into <code>data\archive</code>, never deleted, and all counts return to 0. The settings and the signature image stay.</p>
+<h3>Previous camps</h3>
+<p>At the bottom of <b class="ui">Camp settings</b>, <b>Previous camps</b> lists each camp that was reset. You can download its attendance sheet or certificates at any time.</p>
+
+<h2 id="trouble">13. Troubleshooting</h2>
+<div class="tw"><table>
+  <tr><th>Problem</th><th>What to do</th></tr>
+  <tr><td>Setup says "needs 64-bit Windows 10 or newer"</td><td>Use a different laptop. The app can't run on that one.</td></tr>
+  <tr><td>Setup says "Please close the Camp Attendance window"</td><td>Close the black app window, then run setup again.</td></tr>
+  <tr><td>Setup warns that "a part of it did not load"</td><td>Restart the laptop and run setup again. If it still happens, run <b>Check this laptop</b> and send a photo of the window to the developer.</td></tr>
+  <tr><td>The Visual C++ runtime did not install</td><td>Restart the laptop and run setup again.</td></tr>
+  <tr><td>The browser didn't open</td><td>Open a browser yourself and go to <code>http://localhost:8000</code>.</td></tr>
+  <tr><td>The page stopped responding</td><td>The black window was probably closed. Start the app again from the desktop icon.</td></tr>
+  <tr><td>The camera doesn't work on the Capture Desk</td><td>Allow camera access in the browser (the camera icon in the address bar) and close any other app using the camera. You can also upload photos instead.</td></tr>
+  <tr><td>A form imports with "no photo" or "photo too small"</td><td>Use a better copy of the form, or add the cadet by hand with a clear photo.</td></tr>
+  <tr><td>Many faces end up in Review</td><td>Choose the correct school/college, use original photos (not WhatsApp copies), and take photos in good light, one cadet facing the camera.</td></tr>
+  <tr><td>Excel sheet not updating</td><td>Close <code>attendance.xlsx</code> in Excel.</td></tr>
+</table></div>
+
+<h2 id="contact">Support</h2>
+<div class="tw"><table>
+  <tr><th>Published by</th><td>{{PUBLISHER}}</td></tr>
+  <tr><th>Email</th><td>{{PUBLISHER_EMAIL}}</td></tr>
+  <tr><th>Phone</th><td>{{PUBLISHER_PHONE}}</td></tr>
+  <tr><th>Version</th><td>{{APP_VERSION}}</td></tr>
+</table></div>
+<p>When reporting a problem, send a photo of the screen and, if setup or startup failed, a photo of the <b>Check this laptop</b> window.</p>
+
+<footer>
+  Camp Attendance. Data never leaves this laptop. Keep a backup of the <code>data</code> folder.<br>
+  Face recognition uses InsightFace pretrained models, licensed for non-commercial use.
+</footer>
+
+</main>
+</body>
+</html>

@@ -1,5 +1,5 @@
 """End-to-end smoke test on synthetic data: fake NIS PDFs built from InsightFace's sample
-group photo, an arrival batch, a departure batch, then all exports and a test signature.
+group photo, an arrival batch, a departure batch, then all exports.
 
 Run: python -m pytest tests -s   (or: python tests/test_pipeline.py)
 Real threshold tuning still needs real PDFs + real phone photos.
@@ -26,7 +26,7 @@ from backend import faces, ingest_batch, ingest_master  # noqa: E402
 from backend.demo import SCHOOLS, make_pdf  # noqa: E402
 from backend.config import BATCH_DIR, MASTER_DIR  # noqa: E402
 from backend.db import Attendance, Cadet, Match, Photo, get_session  # noqa: E402
-from backend.exports import certificate, excel, sign, word  # noqa: E402
+from backend.exports import certificate, excel, word  # noqa: E402
 from sqlmodel import select  # noqa: E402
 
 SAMPLES = Path(insightface.__file__).parent / "data" / "images"
@@ -97,11 +97,9 @@ def test_pipeline():
     print("word:", word.export())
     print("excel:", excel.export())
     print("certs:", certificate.generate_all())
-    signer = _test_signer()
-    print("sign:", sign.sign_all(signer, location="BHUSAWAL"))
     with get_session() as s:
-        att = s.exec(select(Attendance).where(Attendance.signed_at != None)).first()  # noqa: E711
-        assert att and pymupdf.open(att.certificate_path).get_sigflags() > 0
+        att = s.exec(select(Attendance).where(Attendance.certificate_path != "")).first()
+        assert att and pymupdf.open(att.certificate_path).page_count == 1
     print("output in", TMP)
 
 
@@ -196,7 +194,7 @@ def test_camp_settings_reach_everything():
 
         r = client.post("/api/settings", json=form).json()
         assert r["camp"]["place"] == "NASHIK" and r["camp"]["from"] == "03 DEC 2026" and r["camp"]["serial_prefix"] == "19/2026-27/"
-        assert r["cleared"] >= 1 and not Path(old_path).exists(), "stale certificates must not be left to sign"
+        assert r["cleared"] >= 1 and not Path(old_path).exists(), "stale certificates must not be left behind"
         assert CAMP_FILE.exists() and client.get("/api/settings").json()["start"] == "2026-12-03"
 
         path, name = certificate.generate_one(cid)
@@ -297,7 +295,6 @@ def test_client_requests():
     from backend import app as web
     from backend.config import SIGNATURE_PATH
     from backend.exports.certificate import SIGNATURE_BOX
-    from backend.exports.sign import STAMP_BOX_BELOW
     client = TestClient(web.app)
     group = faces.load_image(SAMPLES / "t1.jpg")
     found = faces.detect(group)
@@ -340,7 +337,8 @@ def test_client_requests():
     assert "JUO" in page.get_text()
     assert client.get(f"/api/certificates/{cid}/download?rank=COL").status_code == 409
 
-    # Signature image: needed before printing it, white paper removed, placed above Camp Commandant/CO.
+    # Signature image: needed before printing it, white paper removed, placed above Camp Commandant/CO,
+    # and printed automatically once uploaded.
     assert client.get(f"/api/certificates/{cid}/download?signature=true").status_code == 409
     paper = np.full((300, 800, 3), 235, np.uint8)
     cv2.putText(paper, "Signed", (60, 200), cv2.FONT_HERSHEY_SCRIPT_COMPLEX, 4, (120, 30, 20), 6)
@@ -354,12 +352,22 @@ def test_client_requests():
     assert len(in_box(page)) == 1
     with get_session() as s:
         assert s.get(Attendance, cid).with_signature
-    sign.sign_all(_test_signer())
-    with get_session() as s:
-        signed = pymupdf.open(s.get(Attendance, cid).certificate_path)
-        widget = next(signed[0].widgets())
-        assert abs(widget.rect.y1 - (756 - STAMP_BOX_BELOW[1])) < 1, "DSC stamp sits below the signature image"
-    assert client.get(f"/api/certificates/{cid}/download?rank=CDT").status_code == 409, "signed: rank fixed"
+    page = pymupdf.open(stream=client.get(f"/api/certificates/{cid}/download").content)[0]
+    assert len(in_box(page)) == 1, "uploaded signature is printed without asking"
+    page = pymupdf.open(stream=client.get(f"/api/certificates/{cid}/download?signature=false").content)[0]
+    assert not in_box(page), "can still be left off"
+    # A PDF of the signature, and a transparent PNG, work too.
+    pdf = pymupdf.open()
+    pdf.new_page(width=300, height=120).draw_bezier((20, 90), (80, 10), (150, 110), (270, 30), color=(0, 0, .6), width=3)
+    r = client.post("/api/signature", files={"image": ("s.pdf", pdf.tobytes(), "application/pdf")})
+    assert r.status_code == 200, r.text
+    assert Image.open(SIGNATURE_PATH).getpixel((0, 0))[3] == 0
+    png = np.zeros((150, 400, 4), np.uint8)
+    cv2.line(png, (20, 120), (380, 40), (0, 0, 0, 255), 6)
+    r = client.post("/api/signature", files={"image": ("s.png", cv2.imencode(".png", png)[1].tobytes(), "image/png")})
+    assert r.status_code == 200, r.text
+    assert client.post("/api/signature", files={"image": ("x.pdf", b"%PDF-broken", "application/pdf")}).status_code == 400
+    assert client.get("/api/sign").status_code in (404, 405), "digital signing is gone"
     assert client.delete("/api/signature").json()["ok"] and not SIGNATURE_PATH.exists()
 
     # Generate all: the cadet who arrived first gets the lower new serial.
@@ -407,28 +415,6 @@ def test_client_requests():
     certs = zipfile.ZipFile(io.BytesIO(client.get(f"/api/archives/{latest['id']}/certificates").content))
     assert len(certs.namelist()) >= 3
     assert client.get("/api/archives/..%2F..%2Fetc/excel").status_code == 404
-
-
-def _test_signer():
-    """Self-signed certificate standing in for the CO's DSC."""
-    from datetime import timedelta
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import rsa
-    from cryptography.hazmat.primitives.serialization import pkcs12
-    from cryptography.x509.oid import NameOID
-
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "TEST CO 18 MAH BN")])
-    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
-            .public_key(key.public_key()).serial_number(x509.random_serial_number())
-            .not_valid_before(datetime.now() - timedelta(days=1))
-            .not_valid_after(datetime.now() + timedelta(days=30))
-            .sign(key, hashes.SHA256()))
-    pfx = TMP / "test_co.pfx"
-    pfx.write_bytes(pkcs12.serialize_key_and_certificates(
-        b"co", key, cert, None, serialization.BestAvailableEncryption(b"test")))
-    return sign.pkcs12_signer(str(pfx), "test")
 
 
 if __name__ == "__main__":

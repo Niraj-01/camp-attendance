@@ -1,6 +1,6 @@
 """Check this computer can run the camp, using made-up data in a temporary folder.
 
-Real camp data is not touched. It can't check the webcam or the USB token: try those in the app.
+Real camp data is not touched. It can't check the webcam: try that in the app.
 """
 import shutil
 import sys
@@ -26,7 +26,7 @@ except Exception:
     sys.exit(1)
 
 CHECKS = {
-    "Read forms, match faces, record times, Excel, Word, certificates, signing": t.test_pipeline,
+    "Read forms, match faces, record times, Excel, Word, certificates": t.test_pipeline,
     "Certificate design is intact": t.test_certificate_template_is_intact,
     "Long names stay on their lines": t.test_certificate_fields_stay_on_their_lines,
     "Camp settings reach the certificate and reports": t.test_camp_settings_reach_everything,

@@ -25,8 +25,8 @@
         <button class="arrival" data-v="arrival">ARRIVAL</button>
         <button class="departure" data-v="departure">DEPARTURE</button>
       </div>
-      <label class="f" for="school">School</label>
-      <select id="school"><option value="">All schools</option></select>
+      <label class="f" for="school">School/College</label>
+      <select id="school"><option value="">All schools/colleges</option></select>
 
       <div class="cam" id="cam"><span id="camMsg">Starting camera…</span></div>
       <div class="btn-row">
@@ -80,7 +80,7 @@ async function refreshTally() {
 refreshTally().catch(e => toast(e.message, true));
 
 getJSON('/api/schools').then(names => {
-  $('school').innerHTML = '<option value="">All schools</option>' + names.filter(Boolean).map(n => `<option>${esc(n)}</option>`).join('');
+  $('school').innerHTML = '<option value="">All schools/colleges</option>' + names.filter(Boolean).map(n => `<option>${esc(n)}</option>`).join('');
   $('school').value = names.includes(store.get('desk.school')) ? store.get('desk.school') : '';
 }).catch(() => {});
 $('school').onchange = () => store.set('desk.school', $('school').value);
@@ -192,7 +192,7 @@ function render(data) {
       </div>`;
     if (f.status === 'review') return `
       <div class="card" id="r${f.id}">
-        <div class="verdict warn">Needs your check<small>${f.other_school ? 'This looks like a cadet from a different school. ' : ''}Tap the right cadet.</small></div>
+        <div class="verdict warn">Needs your check<small>${f.other_school ? 'This looks like a cadet from a different school/college. ' : ''}Tap the right cadet.</small></div>
         <div class="pair wide">${now(f)}<div class="cands">${f.candidates.map(c => pick(c, f.id)).join('')}</div></div>
         ${fallback(f)}
       </div>`;
